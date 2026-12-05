@@ -1,0 +1,10 @@
+# Keep private sales inputs out of the public repository.
+sales-data.*
+*.xlsx
+*.xls
+*.docx
+
+# Local-only helpers and the earlier inline dashboard source.
+serve.ps1
+build-dashboard.ps1
+sales-dashboard.template.html

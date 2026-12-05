@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Local sales reporting system for order, product, and yearly performance analysis.">
+  <title>MIS Sales System</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#overview" aria-label="MIS home"><span class="brand-icon">M</span><span>MIS<span class="brand-sub">Sales system</span></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav>
+        <a class="nav-link active" href="#overview" data-view="overview"><span class="nav-icon">◫</span>Overview</a>
+        <a class="nav-link" href="#orders" data-view="orders"><span class="nav-icon">▤</span>Orders</a>
+        <a class="nav-link" href="#products" data-view="products"><span class="nav-icon">▦</span>Products</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="source-card"><span class="source-dot"></span><span><b>Local data</b><small id="source-status">Loading sales data</small></span></div><div class="side-foot">MIS · Sales reporting</div></div>
+    </aside>
+    <main class="main-content">
+      <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <b id="crumb">Overview</b></div><div class="top-actions"><span class="privacy-label"><span class="lock">●</span> Data stays on this device</span><button class="icon-button" id="theme-toggle" aria-label="Toggle color theme" type="button">◐</button><div class="avatar" aria-label="MIS">MS</div></div></header>
+      <section class="view active" id="overview-view">
+        <div class="page-heading"><div><div class="eyebrow">SALES INTELLIGENCE</div><h1>Sales overview</h1><p>Track order volume, revenue, and profit across your sales history.</p></div><div class="heading-actions"><label class="upload-button" for="file-input"><span>↥</span> Load workbook</label><input id="file-input" type="file" accept=".xlsx,.xls,.csv" hidden><button class="button button-dark" id="export-button" type="button"><span>↓</span> Export filtered data</button></div></div>
+        <div class="filters" aria-label="Dashboard filters">
+          <label><span>YEAR</span><select id="year-filter"><option value="all">All years</option></select></label>
+          <label><span>PRODUCT CATEGORY</span><select id="category-filter"><option value="all">All categories</option></select></label>
+          <label><span>REGION</span><select id="region-filter"><option value="all">All divisions</option></select></label>
+          <label><span>QUARTER</span><select id="quarter-filter"><option value="all">All quarters</option><option>Q1</option><option>Q2</option><option>Q3</option><option>Q4</option></select></label>
+          <button class="reset-button" id="reset-filters" type="button">Reset</button>
+        </div>
+        <div class="kpi-grid" id="kpis" aria-live="polite"></div>
+        <div class="chart-grid">
+          <section class="panel trend-panel"><div class="panel-heading"><div><h2>Sales trend</h2><p>Yearly sales and profit</p></div><label class="metric-picker"><span>VIEW</span><select id="trend-metric"><option value="sales">Sales</option><option value="profit">Profit</option><option value="qty">Order quantity</option></select></label></div><div id="trend-chart" class="chart-area" role="img" aria-label="Sales trend chart"></div></section>
+          <section class="panel category-panel"><div class="panel-heading"><div><h2>Category mix</h2><p>Share of sales by category</p></div></div><div id="category-chart" class="category-chart" role="img" aria-label="Sales share by product category"></div><div id="category-legend" class="legend"></div></section>
+        </div>
+        <div class="bottom-grid"><section class="panel table-panel"><div class="panel-heading"><div><h2>Top products</h2><p>Ranked by sales in the selected view</p></div><button class="text-button" type="button" data-jump="products">View all products <span>→</span></button></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>CATEGORY</th><th class="num">QUANTITY</th><th class="num">SALES</th><th class="num">PROFIT</th></tr></thead><tbody id="top-products"></tbody></table></div></section><section class="panel breakdown-panel"><div class="panel-heading"><div><h2>Yearly summary</h2><p>Sales, profit, and order quantity</p></div></div><div class="table-wrap"><table><thead><tr><th>YEAR</th><th class="num">ORDERS</th><th class="num">QUANTITY</th><th class="num">SALES</th><th class="num">PROFIT</th></tr></thead><tbody id="year-summary"></tbody></table></div></section></div>
+      </section>
+      <section class="view" id="orders-view"><div class="page-heading"><div><div class="eyebrow">TRANSACTION DETAIL</div><h1>Orders</h1><p>Search and review order lines from the sales workbook.</p></div><button class="button button-dark" type="button" data-export>↓ Export orders</button></div><div class="filters order-filters"><label class="search-field"><span>SEARCH ORDERS</span><input id="order-search" type="search" placeholder="Order, product, customer segment…"></label><label><span>YEAR</span><select id="orders-year"><option value="all">All years</option></select></label><label><span>CATEGORY</span><select id="orders-category"><option value="all">All categories</option></select></label></div><div class="panel table-panel"><div class="table-meta"><span id="order-count">0 records</span><span>Showing first 500 matches. Export to download all filtered rows.</span></div><div class="table-wrap order-table-wrap"><table><thead><tr><th>ORDER</th><th>YEAR</th><th>MONTH</th><th>PRODUCT</th><th>CATEGORY</th><th>SEGMENT</th><th class="num">QUANTITY</th><th class="num">SALES</th><th class="num">PROFIT</th></tr></thead><tbody id="orders-table"></tbody></table></div></div></section>
+      <section class="view" id="products-view"><div class="page-heading"><div><div class="eyebrow">PRODUCT PERFORMANCE</div><h1>Products</h1><p>Compare product and sub-category performance.</p></div></div><div class="filters"><label><span>YEAR</span><select id="products-year"><option value="all">All years</option></select></label><label><span>CATEGORY</span><select id="products-category"><option value="all">All categories</option></select></label><label class="search-field"><span>SEARCH PRODUCTS</span><input id="product-search" type="search" placeholder="Type a product name…"></label></div><div class="kpi-grid product-kpis" id="product-kpis"></div><div class="panel table-panel"><div class="table-meta"><span id="product-count">0 products</span><span>Product totals for the selected view</span></div><div class="table-wrap product-table-wrap"><table><thead><tr><th>PRODUCT</th><th>CATEGORY</th><th>SUB-CATEGORY</th><th class="num">ORDER LINES</th><th class="num">QUANTITY</th><th class="num">SALES</th><th class="num">PROFIT</th><th class="num">MARGIN</th></tr></thead><tbody id="products-table"></tbody></table></div></div></section>
+      <footer class="footer"><span>Sales reporting system</span><span id="footer-count"></span></footer>
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
+    </main>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
+  <script src="app.js"></script>
+</body>
+</html>
