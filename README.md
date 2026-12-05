@@ -2,6 +2,10 @@
 
 A local sales reporting app based on the downloaded New Sales Data workbook.
 
+## Live site
+
+https://aoyexiaoxingan0622.github.io/MIS/
+
 ## Open
 
 Open the live site or `index.html` in a modern browser, then select **Load workbook** and choose your New Sales Data Excel or CSV file. The dashboard runs in your browser and the selected workbook is not uploaded. The spreadsheet parsing library is loaded from jsDelivr.
