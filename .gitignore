@@ -1,5 +1,5 @@
-# Keep private sales inputs out of the public repository.
-sales-data.*
+# Keep original sales workbooks and private data exports out of the public repository.
+# sales-data.json is intentionally published to power the public dashboard.
 *.xlsx
 *.xls
 *.docx

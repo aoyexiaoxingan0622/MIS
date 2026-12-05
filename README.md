@@ -8,7 +8,7 @@ https://aoyexiaoxingan0622.github.io/MIS/
 
 ## Open
 
-Open the live site or `index.html` in a modern browser, then select **Load workbook** and choose your New Sales Data Excel or CSV file. The dashboard runs in your browser and the selected workbook is not uploaded. The spreadsheet parsing library is loaded from jsDelivr.
+Open the live site to see the published New Sales Data dashboard. The dashboard loads its public dataset in your browser. You can select **Load workbook** to replace it with another Excel or CSV file; that replacement file is read locally and is not uploaded. The spreadsheet parsing library is loaded from jsDelivr.
 
 ## Features
 
@@ -23,6 +23,6 @@ Open the live site or `index.html` in a modern browser, then select **Load workb
 
 Money is displayed in MYR. Profit is the source workbook's Profit field. Order quantity totals units across order lines. Order count is distinct Order ID.
 
-## Data privacy
+## Public data
 
-The original sales dataset is kept out of the public repository. Each browser session starts without data. Imported files are read in your browser and are not uploaded by this app. Loading a workbook replaces the in-memory dataset for this browser session.
+The dashboard dataset is published in this public repository so the live system can load it automatically. It contains 8,399 sales order lines from 2020–2023, including order IDs, dates, product/category details, customer segment, district/division, quantities, sales, discounts, profit, and shipping information. Do not use this public version if those records should remain confidential. Additional workbooks selected in the dashboard are processed in the browser and are not uploaded.
