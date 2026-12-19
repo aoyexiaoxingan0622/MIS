@@ -22,7 +22,9 @@
   let dataPromise;
   let lastQuestion = '';
   const aiEndpoint = 'https://api.deepseek.com/chat/completions';
+  const apiKeyStorageKey = 'mis-deepseek-api-key';
   let sessionApiKey = '';
+  let usingSavedApiKey = false;
   const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if|why\b.*\b(?:low|lowest|least))\b/i.test(question.trim());
 
   function learnFromQuestion(question) {
@@ -529,6 +531,32 @@
   $('#chat-history-clear')?.addEventListener('click', clearHistory);
   $('#chat-clear-visible')?.addEventListener('click', clearHistory);
   const apiSettings = $('#chat-api-settings');
+  const rememberApiKey = $('#chat-api-remember');
+  const apiStatus = $('#chat-api-status');
+  const forgetApiKey = $('#chat-api-forget');
+
+  function showApiKeyStatus() {
+    const session = usingSavedApiKey ? 'Key saved in this browser.' : 'Key ready for this tab.';
+    apiStatus.textContent = sessionApiKey
+      ? `${session} AI requests send recent chat and sales summaries to DeepSeek.`
+      : 'Enter your DeepSeek key to enable AI replies.';
+    forgetApiKey.hidden = !sessionApiKey;
+    rememberApiKey.checked = usingSavedApiKey;
+  }
+
+  function restoreApiKey() {
+    let savedKey = '';
+    try { savedKey = localStorage.getItem(apiKeyStorageKey) || ''; }
+    catch { /* The browser may disable storage. */ }
+    sessionApiKey = /^sk-\S+$/.test(savedKey) ? savedKey : '';
+    usingSavedApiKey = Boolean(sessionApiKey);
+    showApiKeyStatus();
+  }
+
+  restoreApiKey();
+  window.addEventListener('storage', event => {
+    if ((event.key === apiKeyStorageKey || event.key === null) && (usingSavedApiKey || !sessionApiKey)) restoreApiKey();
+  });
   $('#chat-api-open')?.addEventListener('click', () => { apiSettings.hidden = !apiSettings.hidden; if (!apiSettings.hidden) $('#chat-api-key')?.focus(); });
   $('#chat-api-close')?.addEventListener('click', () => { apiSettings.hidden = true; });
   $('#chat-api-form')?.addEventListener('submit', event => {
@@ -536,17 +564,29 @@
     const keyInput = $('#chat-api-key');
     const candidate = keyInput.value.trim();
     if (!candidate) { $('#chat-api-status').textContent = 'Paste a key to connect.'; return; }
-    if (!/^sk-/.test(candidate)) { $('#chat-api-status').textContent = 'That does not look like a DeepSeek API key. Check the key and try again.'; return; }
+    if (!/^sk-\S+$/.test(candidate)) { apiStatus.textContent = 'That does not look like a DeepSeek API key. Check the key and try again.'; return; }
+    let storageError = false;
+    try {
+      if (rememberApiKey.checked) localStorage.setItem(apiKeyStorageKey, candidate);
+      else localStorage.removeItem(apiKeyStorageKey);
+    } catch { storageError = true; }
+    usingSavedApiKey = !storageError && rememberApiKey.checked;
     sessionApiKey = candidate;
     keyInput.value = '';
-    $('#chat-api-status').textContent = 'Key ready for this tab. Your next question will go directly to DeepSeek with recent chat and sales summaries.';
-    $('#chat-api-forget').hidden = false;
+    showApiKeyStatus();
+    if (storageError) apiStatus.textContent = 'This browser could not update the saved key. The key you entered is ready for this tab.';
   });
   $('#chat-api-forget')?.addEventListener('click', () => {
     sessionApiKey = '';
+    usingSavedApiKey = false;
     $('#chat-api-key').value = '';
-    $('#chat-api-status').textContent = 'Key forgotten. Local sales answers are available.';
-    $('#chat-api-forget').hidden = true;
+    showApiKeyStatus();
+    try {
+      localStorage.removeItem(apiKeyStorageKey);
+      apiStatus.textContent = 'Key forgotten. Local sales answers are available.';
+    } catch {
+      apiStatus.textContent = 'The key is cleared from this tab. Clear site data in your browser to remove any saved copy.';
+    }
   });
   $('#chat-suggestions')?.addEventListener('click', event => {
     const button = event.target.closest('button');

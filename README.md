@@ -31,4 +31,4 @@ The dashboard dataset is published in this public repository so the live system 
 
 ## Optional DeepSeek connection
 
-In the chatbot, choose **Connect DeepSeek** and enter your own DeepSeek API key. The tab holds the key in memory until reload. The browser sends AI requests directly to DeepSeek over HTTPS. These requests include the question, recent chat turns, and aggregate dashboard summaries. API usage draws on the key owner's DeepSeek balance.
+In the chatbot, choose **Connect DeepSeek** and enter your own DeepSeek API key. Select **Remember key in this browser** to save it in this site's browser storage and reuse it after reloads. Use **Forget key** to remove it. Use browser storage only on a device you trust. The browser sends AI requests directly to DeepSeek over HTTPS. These requests include the question, recent chat turns, and aggregate dashboard summaries. API usage draws on the key owner's DeepSeek balance.
