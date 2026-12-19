@@ -266,7 +266,7 @@
       return `Current view profit is ${money.format(profit)} on ${money.format(sales)} sales (${sales ? (profit / sales * 100).toFixed(1) : '0.0'}% margin). Lowest category profit: ${leastProfitable?.name || 'none'} at ${money.format(leastProfitable?.profit || 0)}.`;
     }
     if (/\b(quantity|units|volume)\b/.test(q)) return `Current view has ${number.format(sum(items, 'qty'))} units across ${number.format(items.length)} order lines and ${number.format(orders(items))} orders.`;
-    return summary(items);
+    return 'I can answer questions about this sales data, such as sales or profit by year, division, district, category, product, or customer segment, and order quantities. I don’t know personal details like your name.';
   }
 
   function renderMessage(text, role) {
@@ -318,6 +318,7 @@
     if (open) renderHistoryList();
   });
   $('#chat-history-clear')?.addEventListener('click', clearHistory);
+  $('#chat-clear-visible')?.addEventListener('click', clearHistory);
   $('#chat-suggestions')?.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
