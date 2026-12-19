@@ -6,6 +6,9 @@
   const messages = $('#chat-messages');
   const form = $('#chat-form');
   const input = $('#chat-input');
+  const historyPanel = $('#chat-history');
+  const historyList = $('#chat-history-list');
+  const historyCount = $('#chat-history-count');
   if (!panel || !launcher || !messages || !form || !input) return;
 
   const money = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', maximumFractionDigits: 0 });
@@ -28,6 +31,46 @@
   function saveHistory() {
     try { localStorage.setItem(historyKey, JSON.stringify(history)); }
     catch { /* Keep the current conversation usable if browser storage is unavailable. */ }
+    renderHistoryList();
+  }
+
+  function renderHistoryList() {
+    if (!historyList || !historyCount) return;
+    const questions = history.filter(item => item.role === 'user');
+    historyCount.textContent = String(questions.length);
+    historyList.replaceChildren();
+    if (!questions.length) {
+      const empty = document.createElement('p');
+      empty.className = 'chat-history-empty';
+      empty.textContent = 'Questions you ask will appear here.';
+      historyList.append(empty);
+      return;
+    }
+    questions.slice().reverse().forEach((item, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chat-history-item';
+      button.textContent = item.text;
+      button.title = 'Show this question in the conversation';
+      button.addEventListener('click', () => {
+        const answer = history[history.indexOf(item) + 1];
+        historyPanel.hidden = true;
+        $('#chat-history-toggle')?.setAttribute('aria-expanded', 'false');
+        if (answer?.role === 'assistant') {
+          messages.replaceChildren();
+          renderMessage(item.text, 'user');
+          renderMessage(answer.text, 'assistant');
+        } else {
+          const bubble = document.createElement('div');
+          bubble.className = 'chat-message user';
+          bubble.textContent = item.text;
+          messages.append(bubble);
+          messages.scrollTop = messages.scrollHeight;
+        }
+      });
+      button.setAttribute('aria-label', `Show saved question ${questions.length - index}: ${item.text}`);
+      historyList.append(button);
+    });
   }
 
   async function getData() {
@@ -155,6 +198,12 @@
   launcher.addEventListener('click', () => setOpen(panel.hidden));
   $('#chat-close')?.addEventListener('click', () => setOpen(false));
   $('#chat-download')?.addEventListener('click', downloadHistory);
+  $('#chat-history-toggle')?.addEventListener('click', event => {
+    const open = historyPanel.hidden;
+    historyPanel.hidden = !open;
+    event.currentTarget.setAttribute('aria-expanded', String(open));
+    if (open) renderHistoryList();
+  });
   $('#chat-suggestions')?.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
@@ -173,4 +222,5 @@
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) setOpen(false); });
   restoreHistory();
+  renderHistoryList();
 })();
