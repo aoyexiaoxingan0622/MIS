@@ -35,3 +35,5 @@
 .dark .chat-suggestions button{background:#202838;color:#aab5c6}
 @media(max-width:720px){.chatbot{right:14px;bottom:14px}.chat-panel{bottom:62px;height:min(520px,calc(100dvh - 100px))}.chat-launcher{padding:10px 14px 10px 11px}}
 @media(prefers-reduced-motion:reduce){.chat-panel{animation:none}.chat-launcher{transition:none}}
+
+.chat-history-clear{display:block;width:calc(100% - 10px);margin:0 5px 5px;border:0;border-top:1px solid var(--line);padding:10px 8px 7px;background:transparent;color:#c34d59;text-align:left;font-family:inherit;font-size:10px;font-weight:600;cursor:pointer}.chat-history-clear:hover{color:#a52e3a}

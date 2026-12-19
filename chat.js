@@ -38,6 +38,16 @@
     renderHistoryList();
   }
 
+  function clearHistory() {
+    history = [];
+    lastQuestion = '';
+    greeted = false;
+    messages.replaceChildren();
+    try { localStorage.removeItem(historyKey); }
+    catch { /* The visible conversation is still cleared if storage is unavailable. */ }
+    renderHistoryList();
+  }
+
   function renderHistoryList() {
     if (!historyList || !historyCount) return;
     const questions = history.filter(item => item.role === 'user');
@@ -307,6 +317,7 @@
     event.currentTarget.setAttribute('aria-expanded', String(open));
     if (open) renderHistoryList();
   });
+  $('#chat-history-clear')?.addEventListener('click', clearHistory);
   $('#chat-suggestions')?.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
