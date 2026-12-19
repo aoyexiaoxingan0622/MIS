@@ -1,0 +1,11 @@
+name = "mis-openai-chat"
+main = "openai-worker.js"
+compatibility_date = "2026-12-19"
+
+[[ratelimits]]
+name = "CHAT_LIMITER"
+namespace_id = "41001"
+
+[ratelimits.simple]
+limit = 20
+period = 60

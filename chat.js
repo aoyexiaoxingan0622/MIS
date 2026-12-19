@@ -21,6 +21,7 @@
   let greeted = false;
   let dataPromise;
   let lastQuestion = '';
+  const aiEndpoint = String(window.MIS_AI_ENDPOINT || '').trim();
   const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if|why\b.*\b(?:low|lowest|least))\b/i.test(question.trim());
 
   function learnFromQuestion(question) {
@@ -251,6 +252,41 @@
     return `For the current dashboard filters: ${money.format(sales)} in sales, ${money.format(profit)} profit (${sales ? (profit / sales * 100).toFixed(1) : '0.0'}% margin), ${number.format(sum(items, 'qty'))} units, ${number.format(orders(items))} orders across ${number.format(items.length)} order lines.\nTop category by sales: ${categories[0]?.name || 'none'} (${money.format(categories[0]?.sales || 0)}).`;
   }
 
+  function buildDataContext(all) {
+    const items = activeData(all);
+    const groupRows = (key, limit = Infinity) => sortedGroups(items, key).slice(0, limit).map(group => ({
+      name: group.name,
+      sales: +group.sales.toFixed(2),
+      profit: +group.profit.toFixed(2),
+      quantity: +group.qty.toFixed(2),
+      orderLines: group.rows.length,
+      orders: orders(group.rows)
+    }));
+    const years = [...new Set(items.map(row => +val(row, 'year')).filter(Boolean))].sort((a, b) => a - b);
+    return {
+      filters: { year: $('#year-filter')?.value || 'all', category: $('#category-filter')?.value || 'all', division: $('#region-filter')?.value || 'all', quarter: $('#quarter-filter')?.value || 'all' },
+      totals: { sales: +sum(items, 'sales').toFixed(2), profit: +sum(items, 'profit').toFixed(2), quantity: +sum(items, 'qty').toFixed(2), orderLines: items.length, orders: orders(items) },
+      byYear: years.map(year => { const rows = items.filter(row => +val(row, 'year') === year); return { year, sales: +sum(rows, 'sales').toFixed(2), profit: +sum(rows, 'profit').toFixed(2), quantity: +sum(rows, 'qty').toFixed(2), orderLines: rows.length, orders: orders(rows) }; }),
+      byDivision: groupRows('division'),
+      byDistrict: groupRows('district'),
+      byCategory: groupRows('category'),
+      topProducts: groupRows('product', 20)
+    };
+  }
+
+  async function askAI(question, all) {
+    const conversation = history.filter(item => ['user', 'assistant'].includes(item.role)).slice(0, -1).slice(-12).map(item => ({ role: item.role, text: item.text.slice(0, 3000) }));
+      const response = await fetch(aiEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, conversation, data: buildDataContext(all) })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `Chat service failed (${response.status}).`);
+    if (typeof result.answer !== 'string' || !result.answer.trim()) throw new Error('The AI returned an empty response.');
+    return result.answer.trim();
+  }
+
   function answer(question, all, context = '') {
     const effectiveQuestion = context && isFollowup(question) ? `${context} ${question}` : question;
     const q = effectiveQuestion.toLowerCase();
@@ -388,7 +424,10 @@
     learnFromQuestion(question);
     if (!isFollowup(question) || !lastQuestion) lastQuestion = question;
     addMessage(question, 'user');
-    try { addMessage(answer(question, await getData(), lastQuestion), 'assistant'); }
+    try {
+      const data = await getData();
+      addMessage(aiEndpoint ? await askAI(question, data) : answer(question, data, lastQuestion), 'assistant');
+    }
     catch { addMessage('I couldn’t read the sales data. Please refresh the page or load a workbook in the dashboard.', 'assistant'); }
     input.focus();
   });

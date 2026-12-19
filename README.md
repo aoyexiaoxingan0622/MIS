@@ -19,7 +19,7 @@ Open the live site to see the published New Sales Data dashboard. The dashboard 
 - Searchable order-line and product views
 - Export currently filtered rows to CSV
 - Import a new .xlsx or .csv locally in your browser (internet connection required for the spreadsheet reader)
-- Floating sales assistant for questions about current filters, years, categories, products, regions, profit, quantity, and customer segments (answers are computed in your browser; no chatbot service receives your data)
+- Floating sales assistant for questions about current filters, years, categories, products, regions, profit, quantity, and customer segments (local rules by default; optional OpenAI backend below)
 - Chat questions and answers are saved in this browser and can be downloaded as a text transcript
 - Optional dark theme
 
@@ -28,3 +28,7 @@ Money is displayed in MYR. Profit is the source workbook's Profit field. Order q
 ## Public data
 
 The dashboard dataset is published in this public repository so the live system can load it automatically. It contains 8,399 sales order lines from 2020–2023, including order IDs, dates, product/category details, customer segment, district/division, quantities, sales, discounts, profit, and shipping information. Do not use this public version if those records should remain confidential. Additional workbooks selected in the dashboard are processed in the browser and are not uploaded.
+
+## Optional OpenAI chatbot backend
+
+The static GitHub Pages site cannot safely hold an OpenAI API key. `openai-worker.js` is a Cloudflare Worker backend; add `OPENAI_API_KEY` as a Worker secret (never in this repository), deploy it with Wrangler, then set `window.MIS_AI_ENDPOINT` in `index.html` to the Worker URL. The Worker allows the GitHub Pages origin and has an approximate limit of 20 requests per minute per IP. Once the endpoint is configured, chat messages, recent conversation turns, and aggregate summaries for the active dashboard filters are sent to OpenAI. The raw order-line dataset and API key are not sent by the browser. API usage is billed separately from ChatGPT subscriptions.
