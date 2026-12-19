@@ -198,6 +198,22 @@
     return `${filterNote}Sales by division and district${salesByYear ? ' (RM; each yearly amount, district total, and division total)' : ''}\n${blocks.join('\n\n')}\n\nGrand total: ${moneyExact.format(sum(items, 'sales'))} sales.${yearlyGrand}`;
   }
 
+  function answerCategoryRanking(question, all) {
+    if (!/\bcategories\b|\bproduct categories\b/i.test(question) || !/\b(lowest|least|highest|top|most|best)\b/i.test(question)) return null;
+    const locations = requestedLocations(question, all);
+    let items = activeData(all);
+    for (const location of locations) {
+      items = items.filter(row => String(val(row, location.field)).toLocaleLowerCase() === location.name.toLocaleLowerCase());
+    }
+    const groups = sortedGroups(items, 'category');
+    if (!groups.length) return `No product category data matches ${locations.map(location => location.name).join(', ') || 'the current dashboard filters'}.`;
+    const ascending = /\b(lowest|least)\b/i.test(question);
+    const ranked = groups.sort((a, b) => ascending ? a.sales - b.sales : b.sales - a.sales);
+    const label = locations.length ? ` in ${locations.map(location => location.name).join(' and ')}` : '';
+    const lines = ranked.map((group, index) => `${index + 1}. ${group.name}: ${moneyExact.format(group.sales)} sales`);
+    return `${ascending ? 'Lowest' : 'Highest'} category sales${label}: ${ranked[0].name} (${moneyExact.format(ranked[0].sales)}).\nAll categories, ranked by sales:\n${lines.join('\n')}`;
+  }
+
   function activeData(all) {
     const year = $('#year-filter')?.value || 'all';
     const category = $('#category-filter')?.value || 'all';
@@ -227,6 +243,8 @@
     if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
     const hierarchyAnswer = answerDivisionDistrictBreakdown(effectiveQuestion, items);
     if (hierarchyAnswer) return hierarchyAnswer;
+    const categoryAnswer = answerCategoryRanking(effectiveQuestion, all);
+    if (categoryAnswer) return categoryAnswer;
     const locationAnswer = answerForLocations(effectiveQuestion, all);
     if (locationAnswer) return locationAnswer;
     if (/\b(grand total|overall total|total quantity|total units|total order quantity)\b/.test(q)) {
