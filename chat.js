@@ -19,6 +19,7 @@
   let greeted = false;
   let dataPromise;
   let lastQuestion = '';
+  const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if)\b/i.test(question.trim());
 
   function restoreHistory() {
     try {
@@ -26,7 +27,7 @@
       if (!Array.isArray(saved)) return;
       history = saved.filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.text === 'string');
       for (const item of history) renderMessage(item.text, item.role);
-      lastQuestion = [...history].reverse().find(item => item.role === 'user')?.text || '';
+      lastQuestion = [...history].reverse().find(item => item.role === 'user' && !isFollowup(item.text))?.text || [...history].reverse().find(item => item.role === 'user')?.text || '';
       greeted = history.length > 0;
     } catch { history = []; }
   }
@@ -193,13 +194,14 @@
     return `For the current dashboard filters: ${money.format(sales)} in sales, ${money.format(profit)} profit (${sales ? (profit / sales * 100).toFixed(1) : '0.0'}% margin), ${number.format(sum(items, 'qty'))} units, ${number.format(orders(items))} orders across ${number.format(items.length)} order lines.\nTop category by sales: ${categories[0]?.name || 'none'} (${money.format(categories[0]?.sales || 0)}).`;
   }
 
-  function answer(question, all) {
+  function answer(question, all, context = '') {
     const items = activeData(all);
     if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
-    const q = question.toLowerCase();
-    const hierarchyAnswer = answerDivisionDistrictBreakdown(question, items);
+    const effectiveQuestion = context && isFollowup(question) ? `${context} ${question}` : question;
+    const q = effectiveQuestion.toLowerCase();
+    const hierarchyAnswer = answerDivisionDistrictBreakdown(effectiveQuestion, items);
     if (hierarchyAnswer) return hierarchyAnswer;
-    const locationAnswer = answerForLocations(question, all);
+    const locationAnswer = answerForLocations(effectiveQuestion, all);
     if (locationAnswer) return locationAnswer;
     if (/\b(grand total|overall total|total quantity|total units|total order quantity)\b/.test(q)) {
       const quantity = /\b(quantity|quantities|units|volume)\b/.test(q);
@@ -316,9 +318,9 @@
     const question = input.value.trim();
     if (!question) return;
     input.value = '';
-    lastQuestion = question;
+    if (!isFollowup(question) || !lastQuestion) lastQuestion = question;
     addMessage(question, 'user');
-    try { addMessage(answer(question, await getData()), 'assistant'); }
+    try { addMessage(answer(question, await getData(), lastQuestion), 'assistant'); }
     catch { addMessage('I couldn’t read the sales data. Please refresh the page or load a workbook in the dashboard.', 'assistant'); }
     input.focus();
   });
