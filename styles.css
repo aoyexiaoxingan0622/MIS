@@ -24,6 +24,11 @@
 .chat-message{max-width:88%;padding:10px 12px;border-radius:13px;font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-message.assistant{align-self:flex-start;border:1px solid var(--line);border-bottom-left-radius:4px;background:var(--panel);color:var(--ink)}
 .chat-message.user{align-self:flex-end;border-bottom-right-radius:4px;background:#315eea;color:white}
+.chat-message p{margin:0}.chat-message p+p,.chat-message p+.chat-table-wrap,.chat-table-wrap+p{margin-top:9px}
+.chat-message-with-table{width:100%;max-width:100%;min-width:0}
+.chat-table-wrap{max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:8px;white-space:normal}
+.chat-table-wrap table{white-space:normal}.chat-table-wrap th,.chat-table-wrap td{padding:7px 8px;font-size:11px;color:var(--ink)}
+.chat-table-wrap td.num{white-space:nowrap}.chat-table-wrap tbody tr:last-child td{border-bottom:0}
 .chat-suggestions{display:flex;gap:7px;overflow:auto;padding:10px 12px 3px;background:var(--panel);scrollbar-width:none}.chat-suggestions::-webkit-scrollbar{display:none}
 .chat-suggestions button{flex:none;border:1px solid var(--line);border-radius:999px;padding:7px 10px;background:var(--panel);color:var(--muted);font-family:inherit;font-size:10px;font-weight:500;cursor:pointer}.chat-suggestions button:hover{border-color:#9daef5;color:#315eea}
 .chat-form{display:flex;gap:8px;padding:10px 12px;background:var(--panel)}

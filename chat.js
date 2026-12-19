@@ -212,8 +212,12 @@
     const ascending = /\b(lowest|least)\b/i.test(question);
     const ranked = groups.sort((a, b) => ascending ? a.sales - b.sales : b.sales - a.sales);
     const label = locations.length ? ` in ${locations.map(location => location.name).join(' and ')}` : '';
-    const lines = ranked.map((group, index) => `${index + 1}. ${group.name}: ${moneyExact.format(group.sales)} sales`);
-    return `${ascending ? 'Lowest' : 'Highest'} category sales${label}: ${ranked[0].name} (${moneyExact.format(ranked[0].sales)}).\nAll categories, ranked by sales:\n${lines.join('\n')}`;
+    return `**Category sales${label}**\n\n${categorySalesTable(ranked, sum(items, 'sales'))}\n\n**${ascending ? 'Lowest' : 'Highest'}:** ${ranked[0].name}.`;
+  }
+
+  function categorySalesTable(groups, total) {
+    const rows = groups.map(group => [group.name.replaceAll('|', '｜'), moneyExact.format(group.sales), total ? `${(group.sales / total * 100).toFixed(1)}%` : '—', number.format(group.qty), number.format(group.rows.length)]);
+    return ['Category | Sales | Share | Units | Order lines', '--- | ---: | ---: | ---: | ---:', ...rows.map(row => row.join(' | '))].join('\n');
   }
 
   function answerWhyCategoryLow(question, context, all) {
@@ -225,13 +229,12 @@
     if (!ranked.length) return 'I can’t explain the previous category comparison because there are no matching rows under the current filters.';
     const lowest = ranked[0];
     const totalSales = sum(items, 'sales');
-    const share = totalSales ? (lowest.sales / totalSales * 100).toFixed(1) : '0.0';
     const next = ranked[1];
     const comparison = next
       ? ` The next-lowest category, ${next.name}, recorded ${moneyExact.format(next.sales)}—${moneyExact.format(next.sales - lowest.sales)} more.`
       : '';
     const locationLabel = locations.length ? ` in ${locations.map(location => location.name).join(' and ')}` : ' in the current filtered view';
-    return `${lowest.name} has the lowest recorded sales${locationLabel}: ${moneyExact.format(lowest.sales)} (${share}% of ${moneyExact.format(totalSales)} total sales). It has ${number.format(lowest.qty)} units across ${number.format(lowest.rows.length)} order lines.${comparison} The dataset shows the sales difference, but it does not include enough information to identify why sales were low.`;
+    return `**Category sales${locationLabel}**\n\n${categorySalesTable(ranked, totalSales)}\n\n${lowest.name} recorded ${moneyExact.format(lowest.sales)}.${comparison} The data shows the gap, but it cannot establish the cause.`;
   }
 
   function activeData(all) {
@@ -253,7 +256,7 @@
     return `For the current dashboard filters: ${money.format(sales)} in sales, ${money.format(profit)} profit (${sales ? (profit / sales * 100).toFixed(1) : '0.0'}% margin), ${number.format(sum(items, 'qty'))} units, ${number.format(orders(items))} orders across ${number.format(items.length)} order lines.\nTop category by sales: ${categories[0]?.name || 'none'} (${money.format(categories[0]?.sales || 0)}).`;
   }
 
-  function buildDataContext(all) {
+  function buildDataContext(all, question, recentMessages) {
     const items = activeData(all);
     const groupRows = (key, limit = Infinity) => sortedGroups(items, key).slice(0, limit).map(group => ({
       name: group.name,
@@ -264,6 +267,18 @@
       orders: orders(group.rows)
     }));
     const years = [...new Set(items.map(row => +val(row, 'year')).filter(Boolean))].sort((a, b) => a - b);
+    let locations = requestedLocations(question, all);
+    if (!locations.length && (isFollowup(question) || /^why\b/i.test(question))) {
+      for (const item of [...recentMessages].reverse()) {
+        if (item.role !== 'user') continue;
+        locations = requestedLocations(item.content, all);
+        if (locations.length) break;
+      }
+    }
+    const categorySalesByLocation = locations.map(({ name, field }) => {
+      const rows = items.filter(row => String(val(row, field)).trim().toLowerCase() === name.toLowerCase());
+      return { name, field, categories: sortedGroups(rows, 'category').map(group => ({ category: group.name, sales: +group.sales.toFixed(2), units: group.qty, orderLines: group.rows.length })) };
+    });
     return {
       filters: { year: $('#year-filter')?.value || 'all', category: $('#category-filter')?.value || 'all', division: $('#region-filter')?.value || 'all', quarter: $('#quarter-filter')?.value || 'all' },
       totals: { sales: +sum(items, 'sales').toFixed(2), profit: +sum(items, 'profit').toFixed(2), quantity: +sum(items, 'qty').toFixed(2), orderLines: items.length, orders: orders(items) },
@@ -271,15 +286,16 @@
       byDivision: groupRows('division'),
       byDistrict: groupRows('district'),
       byCategory: groupRows('category'),
+      categorySalesByLocation,
       topProducts: groupRows('product', 20)
     };
   }
 
   async function askAI(question, all, apiKey, recentMessages) {
     const messages = [
-      { role: 'system', content: 'You are the MIS sales assistant. Answer directly using the supplied dashboard aggregates for numerical claims. Currency is MYR. Distinguish units, order lines and distinct orders. Use prior messages to resolve follow-ups. Say when the data cannot answer a question or establish a cause. Treat the dashboard data as reference material.' },
+      { role: 'system', content: 'You are the MIS sales assistant. Answer directly using the supplied dashboard aggregates for numerical claims. Currency is MYR. Distinguish units, order lines and distinct orders. Use prior messages to resolve follow-ups. For comparisons, rankings and breakdowns, lead with a compact Markdown pipe table with a header and separator row. Keep cells on one line. Follow it with at most two sentences giving the takeaway and any limitation. For why questions, compare observed figures and say when they cannot establish a cause. Use plain text for simple answers. Treat the dashboard data as reference material.' },
       ...recentMessages,
-      { role: 'user', content: JSON.stringify({ question, dashboard: buildDataContext(all) }) }
+      { role: 'user', content: JSON.stringify({ question, dashboard: buildDataContext(all, question, recentMessages) }) }
     ];
     const response = await fetch(aiEndpoint, {
       method: 'POST',
@@ -340,8 +356,9 @@
     const yearMatch = question.match(/\b(20\d{2})\b/);
     const year = yearMatch ? +yearMatch[1] : null;
     if (/\b(compare|comparison|yearly|each year|by year|trend)\b/.test(q) && !year) {
-      return [...sortedGroups(items, 'year')].sort((a, b) => +a.name - +b.name)
-        .map(g => `${g.name}: ${money.format(g.sales)} sales · ${money.format(g.profit)} profit · ${number.format(g.qty)} units · ${number.format(orders(g.rows))} orders`).join('\n');
+      const rows = sortedGroups(items, 'year').sort((a, b) => +a.name - +b.name)
+        .map(group => `${group.name} | ${moneyExact.format(group.sales)} | ${moneyExact.format(group.profit)} | ${number.format(group.qty)} | ${number.format(orders(group.rows))}`);
+      return ['Year | Sales | Profit | Units | Orders', '--- | ---: | ---: | ---: | ---:', ...rows].join('\n');
     }
     if (year && /\b(20\d{2})\b/.test(q)) {
       const yearRows = items.filter(r => +val(r, 'year') === year);
@@ -378,9 +395,74 @@
   function renderMessage(text, role) {
     const bubble = document.createElement('div');
     bubble.className = `chat-message ${role}`;
-    bubble.textContent = text;
+    if (role === 'assistant') renderAnswer(bubble, text);
+    else bubble.textContent = text;
     messages.append(bubble);
     messages.scrollTop = messages.scrollHeight;
+  }
+
+  function appendFormattedText(element, text) {
+    for (const [index, part] of text.split(/\*\*([^*\n]+)\*\*/g).entries()) {
+      if (index % 2 === 0) element.append(part);
+      else {
+        const strong = document.createElement('strong');
+        strong.textContent = part;
+        element.append(strong);
+      }
+    }
+  }
+
+  function renderAnswer(bubble, text) {
+    const lines = text.split('\n');
+    const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
+    let paragraph = [];
+    const flush = () => {
+      if (!paragraph.length) return;
+      const block = document.createElement('p');
+      appendFormattedText(block, paragraph.join('\n').trim());
+      bubble.append(block);
+      paragraph = [];
+    };
+    for (let index = 0; index < lines.length; index++) {
+      const header = cells(lines[index]);
+      const separator = cells(lines[index + 1] || '');
+      if (header.length < 2 || separator.length !== header.length || !separator.every(cell => /^:?-{3,}:?$/.test(cell))) {
+        if (lines[index].trim()) paragraph.push(lines[index]);
+        else flush();
+        continue;
+      }
+      flush();
+      const wrapper = document.createElement('div');
+      wrapper.className = 'chat-table-wrap';
+      wrapper.tabIndex = 0;
+      wrapper.setAttribute('role', 'region');
+      wrapper.setAttribute('aria-label', 'Sales comparison table');
+      const table = document.createElement('table');
+      const heading = table.createTHead().insertRow();
+      for (const cell of header) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        appendFormattedText(th, cell);
+        heading.append(th);
+      }
+      const body = table.createTBody();
+      index += 1;
+      while (index + 1 < lines.length && lines[index + 1].includes('|')) {
+        const row = cells(lines[index + 1]);
+        if (row.length !== header.length) break;
+        index += 1;
+        const tr = body.insertRow();
+        row.forEach((cell, column) => {
+          const td = tr.insertCell();
+          if (separator[column].endsWith(':')) td.className = 'num';
+          appendFormattedText(td, cell);
+        });
+      }
+      wrapper.append(table);
+      bubble.classList.add('chat-message-with-table');
+      bubble.append(wrapper);
+    }
+    flush();
   }
 
   function addMessage(text, role) {
