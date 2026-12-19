@@ -145,6 +145,27 @@
     return heading + locations.map(formatLocation).join('\n\n');
   }
 
+  function answerDivisionDistrictBreakdown(question, items) {
+    if (!/\bdivision\b/i.test(question) || !/\bdistricts?\b/i.test(question)) return null;
+    const years = [...new Set(items.map(row => +val(row, 'year')).filter(Boolean))].sort((a, b) => a - b);
+    const salesByYear = /\b(each year|every year|yearly|by year|for each of the year|for each year)\b/i.test(question);
+    const format = rows => {
+      const total = `${money.format(sum(rows, 'sales'))} sales`;
+      if (!salesByYear) return total;
+      const yearly = years.map(year => {
+        const yearRows = rows.filter(row => +val(row, 'year') === year);
+        return `${year}: ${money.format(sum(yearRows, 'sales'))}`;
+      });
+      return `${total} total (${yearly.join(' · ')})`;
+    };
+    const blocks = sortedGroups(items, 'division').map(division => {
+      const districts = sortedGroups(division.rows, 'district');
+      const lines = districts.map(district => `  • ${district.name}: ${format(district.rows)}`);
+      return `${division.name} — ${format(division.rows)}\n${lines.join('\n')}`;
+    });
+    return `Sales by division and district${salesByYear ? ' (RM; yearly values and totals)' : ''}\n${blocks.join('\n\n')}\n\nGrand total: ${money.format(sum(items, 'sales'))} sales.`;
+  }
+
   function activeData(all) {
     const year = $('#year-filter')?.value || 'all';
     const category = $('#category-filter')?.value || 'all';
@@ -168,6 +189,8 @@
     const items = activeData(all);
     if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
     const q = question.toLowerCase();
+    const hierarchyAnswer = answerDivisionDistrictBreakdown(question, items);
+    if (hierarchyAnswer) return hierarchyAnswer;
     const locationAnswer = answerForLocations(question, all);
     if (locationAnswer) return locationAnswer;
     if (/\b(grand total|overall total|total quantity|total units|total order quantity)\b/.test(q)) {
