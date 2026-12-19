@@ -17,7 +17,7 @@
 .chat-header{display:flex;align-items:center;gap:11px;padding:15px 16px;background:linear-gradient(120deg,#315eea,#6253d9);color:white}
 .chat-avatar{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:#ffffff24;font-size:11px;font-weight:700;letter-spacing:.3px}
 .chat-header strong,.chat-header small{display:block}.chat-header strong{font-size:13px}.chat-header small{margin-top:3px;color:#e1e7ff;font-size:10px}
-.chat-close{margin-left:auto;border:0;background:transparent;color:#fff;font-size:23px;line-height:1;cursor:pointer;opacity:.85}.chat-close:hover{opacity:1}
+.chat-download,.chat-close{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:8px;background:#ffffff18;color:#fff;cursor:pointer;opacity:.9}.chat-download{margin-left:auto;font-size:17px}.chat-close{margin-left:0;font-size:22px;line-height:1}.chat-download:hover,.chat-close:hover{background:#ffffff2b;opacity:1}
 .chat-messages{display:flex;flex:1;flex-direction:column;gap:10px;overflow:auto;padding:16px 14px;background:var(--wash);scroll-behavior:smooth}
 .chat-message{max-width:88%;padding:10px 12px;border-radius:13px;font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-message.assistant{align-self:flex-start;border:1px solid var(--line);border-bottom-left-radius:4px;background:var(--panel);color:var(--ink)}

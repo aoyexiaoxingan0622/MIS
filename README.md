@@ -20,6 +20,7 @@ Open the live site to see the published New Sales Data dashboard. The dashboard 
 - Export currently filtered rows to CSV
 - Import a new .xlsx or .csv locally in your browser (internet connection required for the spreadsheet reader)
 - Floating sales assistant for questions about current filters, years, categories, products, regions, profit, quantity, and customer segments (answers are computed in your browser; no chatbot service receives your data)
+- Chat questions and answers are saved in this browser and can be downloaded as a text transcript
 - Optional dark theme
 
 Money is displayed in MYR. Profit is the source workbook's Profit field. Order quantity totals units across order lines. Order count is distinct Order ID.

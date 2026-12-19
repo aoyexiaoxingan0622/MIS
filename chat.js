@@ -10,8 +10,25 @@
 
   const money = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', maximumFractionDigits: 0 });
   const number = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 0 });
+  const historyKey = 'mis-sales-assistant-history-v1';
+  let history = [];
   let greeted = false;
   let dataPromise;
+
+  function restoreHistory() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(historyKey) || '[]');
+      if (!Array.isArray(saved)) return;
+      history = saved.filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.text === 'string');
+      for (const item of history) renderMessage(item.text, item.role);
+      greeted = history.length > 0;
+    } catch { history = []; }
+  }
+
+  function saveHistory() {
+    try { localStorage.setItem(historyKey, JSON.stringify(history)); }
+    catch { /* Keep the current conversation usable if browser storage is unavailable. */ }
+  }
 
   async function getData() {
     if (Array.isArray(window.MIS_SALES_DATA) && window.MIS_SALES_DATA.length) return window.MIS_SALES_DATA;
@@ -96,12 +113,30 @@
     return summary(items);
   }
 
-  function addMessage(text, role) {
+  function renderMessage(text, role) {
     const bubble = document.createElement('div');
     bubble.className = `chat-message ${role}`;
     bubble.textContent = text;
     messages.append(bubble);
     messages.scrollTop = messages.scrollHeight;
+  }
+
+  function addMessage(text, role) {
+    const item = { role, text, time: new Date().toISOString() };
+    history.push(item);
+    saveHistory();
+    renderMessage(text, role);
+  }
+
+  function downloadHistory() {
+    if (!history.length) return;
+    const transcript = history.map(item => `${new Date(item.time || Date.now()).toLocaleString()}  ${item.role === 'user' ? 'You' : 'MIS assistant'}\n${item.text}`).join('\n\n');
+    const blobUrl = URL.createObjectURL(new Blob([transcript], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = `mis-chat-history-${new Date().toISOString().slice(0, 10)}.txt`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
   }
 
   function setOpen(open) {
@@ -119,6 +154,7 @@
 
   launcher.addEventListener('click', () => setOpen(panel.hidden));
   $('#chat-close')?.addEventListener('click', () => setOpen(false));
+  $('#chat-download')?.addEventListener('click', downloadHistory);
   $('#chat-suggestions')?.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
@@ -136,4 +172,5 @@
     input.focus();
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) setOpen(false); });
+  restoreHistory();
 })();
