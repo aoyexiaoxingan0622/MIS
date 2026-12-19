@@ -15,11 +15,21 @@
   const moneyExact = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const number = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 0 });
   const historyKey = 'mis-sales-assistant-history-v1';
+  const memoryKey = 'mis-sales-assistant-memory-v1';
   let history = [];
+  let memory = {};
   let greeted = false;
   let dataPromise;
   let lastQuestion = '';
   const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if)\b/i.test(question.trim());
+
+  function learnFromQuestion(question) {
+    const match = question.match(/\b(?:my name is|call me|i am|i'm)\s+([A-Za-z][A-Za-z'’-]*(?:\s+[A-Za-z][A-Za-z'’-]*){0,4})/i);
+    if (!match) return;
+    memory.name = match[1].trim().replace(/\s+/g, ' ');
+    try { localStorage.setItem(memoryKey, JSON.stringify(memory)); }
+    catch { /* Current chat can continue if browser storage is unavailable. */ }
+  }
 
   function restoreHistory() {
     try {
@@ -27,6 +37,8 @@
       if (!Array.isArray(saved)) return;
       history = saved.filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.text === 'string');
       for (const item of history) renderMessage(item.text, item.role);
+      try { memory = JSON.parse(localStorage.getItem(memoryKey) || '{}') || {}; } catch { memory = {}; }
+      history.filter(item => item.role === 'user').forEach(item => learnFromQuestion(item.text));
       lastQuestion = [...history].reverse().find(item => item.role === 'user' && !isFollowup(item.text))?.text || [...history].reverse().find(item => item.role === 'user')?.text || '';
       greeted = history.length > 0;
     } catch { history = []; }
@@ -41,9 +53,10 @@
   function clearHistory() {
     history = [];
     lastQuestion = '';
+    memory = {};
     greeted = false;
     messages.replaceChildren();
-    try { localStorage.removeItem(historyKey); }
+    try { localStorage.removeItem(historyKey); localStorage.removeItem(memoryKey); }
     catch { /* The visible conversation is still cleared if storage is unavailable. */ }
     renderHistoryList();
   }
@@ -205,10 +218,13 @@
   }
 
   function answer(question, all, context = '') {
-    const items = activeData(all);
-    if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
     const effectiveQuestion = context && isFollowup(question) ? `${context} ${question}` : question;
     const q = effectiveQuestion.toLowerCase();
+    if (/\b(what is|what's|what’s|tell me|do you know)\s+(?:my\s+)?name\b|\bwho am i\b/.test(q)) {
+      return memory.name ? `Your name is ${memory.name}.` : 'I don’t know your name yet. Tell me “My name is …” and I’ll remember it in this browser.';
+    }
+    const items = activeData(all);
+    if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
     const hierarchyAnswer = answerDivisionDistrictBreakdown(effectiveQuestion, items);
     if (hierarchyAnswer) return hierarchyAnswer;
     const locationAnswer = answerForLocations(effectiveQuestion, all);
@@ -330,6 +346,7 @@
     const question = input.value.trim();
     if (!question) return;
     input.value = '';
+    learnFromQuestion(question);
     if (!isFollowup(question) || !lastQuestion) lastQuestion = question;
     addMessage(question, 'user');
     try { addMessage(answer(question, await getData(), lastQuestion), 'assistant'); }
