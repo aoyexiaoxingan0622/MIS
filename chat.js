@@ -12,6 +12,7 @@
   if (!panel || !launcher || !messages || !form || !input) return;
 
   const money = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', maximumFractionDigits: 0 });
+  const moneyExact = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const number = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 0 });
   const historyKey = 'mis-sales-assistant-history-v1';
   let history = [];
@@ -150,11 +151,11 @@
     const years = [...new Set(items.map(row => +val(row, 'year')).filter(Boolean))].sort((a, b) => a - b);
     const salesByYear = /\b(each year|every year|yearly|by year|for each of the year|for each year)\b/i.test(question);
     const format = rows => {
-      const total = `${money.format(sum(rows, 'sales'))} sales`;
+      const total = `${moneyExact.format(sum(rows, 'sales'))} sales`;
       if (!salesByYear) return total;
       const yearly = years.map(year => {
         const yearRows = rows.filter(row => +val(row, 'year') === year);
-        return `${year}: ${money.format(sum(yearRows, 'sales'))}`;
+        return `${year}: ${moneyExact.format(sum(yearRows, 'sales'))}`;
       });
       return `${total} total (${yearly.join(' · ')})`;
     };
@@ -163,7 +164,14 @@
       const lines = districts.map(district => `  • ${district.name}: ${format(district.rows)}`);
       return `${division.name} — ${format(division.rows)}\n${lines.join('\n')}`;
     });
-    return `Sales by division and district${salesByYear ? ' (RM; yearly values and totals)' : ''}\n${blocks.join('\n\n')}\n\nGrand total: ${money.format(sum(items, 'sales'))} sales.`;
+    const filters = [];
+    if ($('#year-filter')?.value && $('#year-filter').value !== 'all') filters.push($('#year-filter').value);
+    if ($('#category-filter')?.value && $('#category-filter').value !== 'all') filters.push($('#category-filter').value);
+    if ($('#region-filter')?.value && $('#region-filter').value !== 'all') filters.push($('#region-filter').value);
+    if ($('#quarter-filter')?.value && $('#quarter-filter').value !== 'all') filters.push($('#quarter-filter').value);
+    const filterNote = filters.length ? `Filters applied: ${filters.join(', ')}.\n` : 'All years, categories, divisions, and quarters.\n';
+    const yearlyGrand = salesByYear ? `\nGrand total by year: ${years.map(year => `${year}: ${moneyExact.format(sum(items.filter(row => +val(row, 'year') === year), 'sales'))}`).join(' · ')}` : '';
+    return `${filterNote}Sales by division and district${salesByYear ? ' (RM; each yearly amount, district total, and division total)' : ''}\n${blocks.join('\n\n')}\n\nGrand total: ${moneyExact.format(sum(items, 'sales'))} sales.${yearlyGrand}`;
   }
 
   function activeData(all) {
@@ -227,7 +235,8 @@
     }
     if (/\b(region|division|district|location)\b/.test(q)) {
       const key = /district/.test(q) ? 'district' : 'division';
-      return sortedGroups(items, key).slice(0, 5).map((g, i) => `${i + 1}. ${g.name} — ${money.format(g.sales)} sales, ${money.format(g.profit)} profit`).join('\n');
+      const groups = sortedGroups(items, key);
+      return `${key === 'district' ? 'All districts' : 'All divisions'} by sales (current filters):\n${groups.map((g, i) => `${i + 1}. ${g.name} — ${moneyExact.format(g.sales)} sales · ${moneyExact.format(g.profit)} profit`).join('\n')}\n\nTotal: ${moneyExact.format(sum(items, 'sales'))} sales · ${moneyExact.format(sum(items, 'profit'))} profit.`;
     }
     if (/\b(segment|customer)\b/.test(q)) {
       return sortedGroups(items, 'segment').map(g => `${g.name}: ${money.format(g.sales)} sales · ${number.format(orders(g.rows))} orders`).join('\n');
