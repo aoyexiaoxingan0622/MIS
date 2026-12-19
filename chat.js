@@ -276,7 +276,7 @@
   }
 
   async function askAI(question, all) {
-    if (!aiEndpoint) throw new Error('The OpenAI backend has not been deployed yet.');
+    if (!aiEndpoint) throw new Error('The DeepSeek backend has not been deployed yet.');
     const conversation = history.filter(item => ['user', 'assistant'].includes(item.role)).slice(0, -1).slice(-12).map(item => ({ role: item.role, text: item.text.slice(0, 3000) }));
       const response = await fetch(aiEndpoint, {
       method: 'POST',
@@ -421,10 +421,10 @@
     const keyInput = $('#chat-api-key');
     const candidate = keyInput.value.trim();
     if (!candidate) { $('#chat-api-status').textContent = 'Paste a key to connect.'; return; }
-    if (!/^sk-/.test(candidate)) { $('#chat-api-status').textContent = 'That does not look like an OpenAI API key. Check the key and try again.'; return; }
+    if (!/^sk-/.test(candidate)) { $('#chat-api-status').textContent = 'That does not look like a DeepSeek API key. Check the key and try again.'; return; }
     sessionApiKey = candidate;
     keyInput.value = '';
-    $('#chat-api-status').textContent = aiEndpoint ? 'Key ready for this tab. Chat questions and sales summaries will be sent to OpenAI.' : 'Key held in this tab. The chatbot backend still needs to be deployed before it can connect.';
+    $('#chat-api-status').textContent = aiEndpoint ? 'Key ready for this tab. Chat questions and sales summaries will be sent to DeepSeek.' : 'Key held in this tab. The DeepSeek backend still needs to be deployed before it can connect.';
     $('#chat-api-forget').hidden = false;
   });
   $('#chat-api-forget')?.addEventListener('click', () => {

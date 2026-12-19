@@ -1,5 +1,5 @@
 const ALLOWED_ORIGIN = 'https://aoyexiaoxingan0622.github.io';
-const MODEL = 'gpt-6.3-astra';
+const MODEL = 'deepseek-flash';
 
 function corsHeaders(origin) {
   return {
@@ -22,7 +22,7 @@ export default {
     if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405, origin);
     const authorization = request.headers.get('Authorization') || '';
     const apiKey = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
-    if (!apiKey.startsWith('sk-')) return json({ error: 'Enter your OpenAI API key in the chatbot settings.' }, 401, origin);
+    if (!apiKey.startsWith('sk-')) return json({ error: 'Enter your DeepSeek API key in the chatbot settings.' }, 401, origin);
 
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
     if (env.CHAT_LIMITER) {
@@ -39,20 +39,21 @@ export default {
     const conversation = Array.isArray(body.conversation) ? body.conversation.slice(-12).filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.text === 'string').map(item => ({ role: item.role, content: item.text.slice(0, 3000) })) : [];
     const dataset = JSON.stringify(body.data || {}).slice(0, 24000);
     const instructions = `You are the AI assistant inside the MIS Sales System. Answer the user's question directly and clearly. Use only the supplied sales data for numerical claims; never invent numbers. The data is an aggregate computed from the current dashboard filters. Currency is Malaysian ringgit (MYR). Distinguish units, order lines, and distinct orders. Use prior chat turns to resolve follow-up questions. If the data cannot establish a cause, state that plainly. For personal facts, only use what the user explicitly shared in the supplied conversation.\n\nCURRENT SALES DATA (JSON):\n${dataset}`;
+    conversation.unshift({ role: 'system', content: instructions });
     conversation.push({ role: 'user', content: body.question.trim() });
     try {
-      const upstream = await fetch('https://api.openai.com/v1/responses', {
+      const upstream = await fetch('https://api.deepseek.com/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ model: MODEL, instructions, input: conversation, max_output_tokens: 900, store: false })
+        body: JSON.stringify({ model: MODEL, messages: conversation, max_tokens: 900, stream: false })
       });
       const result = await upstream.json().catch(() => ({}));
-      if (!upstream.ok) return json({ error: 'The AI service could not answer right now. Check your API key, model access, and API quota.' }, 502, origin);
-      const answer = result.output?.flatMap(item => item.content || []).filter(item => item.type === 'output_text').map(item => item.text).join('').trim();
+      if (!upstream.ok) return json({ error: 'DeepSeek could not answer right now. Check your API key, model access, and API balance.' }, 502, origin);
+      const answer = result.choices?.[0]?.message?.content?.trim();
       if (!answer) return json({ error: 'The AI returned no answer. Please rephrase your question.' }, 502, origin);
       return json({ answer }, 200, origin);
     } catch {
-      return json({ error: 'Could not connect to the OpenAI service.' }, 502, origin);
+      return json({ error: 'Could not connect to the DeepSeek service.' }, 502, origin);
     }
   }
 };

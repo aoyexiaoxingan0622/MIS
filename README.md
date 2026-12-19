@@ -19,7 +19,7 @@ Open the live site to see the published New Sales Data dashboard. The dashboard 
 - Searchable order-line and product views
 - Export currently filtered rows to CSV
 - Import a new .xlsx or .csv locally in your browser (internet connection required for the spreadsheet reader)
-- Floating sales assistant for questions about current filters, years, categories, products, regions, profit, quantity, and customer segments (local rules by default; optional OpenAI backend below)
+- Floating sales assistant for questions about current filters, years, categories, products, regions, profit, quantity, and customer segments (local rules by default; optional DeepSeek backend below)
 - Chat questions and answers are saved in this browser and can be downloaded as a text transcript
 - Optional dark theme
 
@@ -29,6 +29,6 @@ Money is displayed in MYR. Profit is the source workbook's Profit field. Order q
 
 The dashboard dataset is published in this public repository so the live system can load it automatically. It contains 8,399 sales order lines from 2020–2023, including order IDs, dates, product/category details, customer segment, district/division, quantities, sales, discounts, profit, and shipping information. Do not use this public version if those records should remain confidential. Additional workbooks selected in the dashboard are processed in the browser and are not uploaded.
 
-## Optional OpenAI chatbot backend
+## Optional DeepSeek chatbot backend
 
-`openai-worker.js` is a Cloudflare Worker backend. Deploy it with Wrangler, then set `window.MIS_AI_ENDPOINT` in `index.html` to the Worker URL. The Worker allows the GitHub Pages origin and has an approximate limit of 20 requests per minute per IP. In the chatbot, choose **Connect AI** and enter a fresh OpenAI API key. The key stays in JavaScript memory for that tab, is sent over HTTPS to the Worker for each request, and is not saved to local storage or the repository. Reloading clears it. Chat messages, recent conversation turns, and aggregate summaries for the active dashboard filters are sent to OpenAI; raw order lines are not. API usage is billed separately from ChatGPT subscriptions.
+`deepseek-worker.js` is a Cloudflare Worker backend for the DeepSeek chat completions API, using the current `deepseek-flash` model. Deploy it with Wrangler, then set `window.MIS_AI_ENDPOINT` in `index.html` to the Worker URL. The Worker allows the GitHub Pages origin and has an approximate limit of 20 requests per minute per IP. In the chatbot, choose **Connect DeepSeek** and enter a DeepSeek API key. The key stays in JavaScript memory for that tab, is sent over HTTPS to the Worker for each request, and is not saved to local storage or the repository. Reloading clears it. Chat messages, recent conversation turns, and aggregate summaries for the active dashboard filters are sent to DeepSeek; raw order lines are not. API use follows the DeepSeek account's balance and pricing.

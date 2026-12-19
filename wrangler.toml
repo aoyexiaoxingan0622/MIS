@@ -1,5 +1,5 @@
-name = "mis-openai-chat"
-main = "openai-worker.js"
+name = "mis-deepseek-chat"
+main = "deepseek-worker.js"
 compatibility_date = "2026-12-19"
 
 [[ratelimits]]
