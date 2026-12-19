@@ -139,7 +139,10 @@
         ? `${location.name}: ${number.format(sum(rows, 'qty'))} units in ${requestedYear[1]}.`
         : `${location.name}: ${money.format(sum(rows, 'sales'))} sales and ${money.format(sum(rows, 'profit'))} profit in ${requestedYear[1]}.`;
     };
-    return locations.map(formatLocation).join('\n\n');
+    const locationRows = locations.flatMap(location => rowsFor(location));
+    const overall = quantity ? `${number.format(sum(locationRows, 'qty'))} units` : `${money.format(sum(locationRows, 'sales'))} sales`;
+    const heading = detail || locations.length < 2 ? '' : `Combined ${locations.map(location => location.name).join(' + ')} total: ${overall}${requestedYear ? ` in ${requestedYear[1]}` : ''}.\n\n`;
+    return heading + locations.map(formatLocation).join('\n\n');
   }
 
   function activeData(all) {
@@ -167,6 +170,16 @@
     const q = question.toLowerCase();
     const locationAnswer = answerForLocations(question, all);
     if (locationAnswer) return locationAnswer;
+    if (/\b(grand total|overall total|total quantity|total units|total order quantity)\b/.test(q)) {
+      const quantity = /\b(quantity|quantities|units|volume)\b/.test(q);
+      const metric = quantity ? 'qty' : 'sales';
+      const total = sum(items, metric);
+      const years = [...new Set(items.map(row => +val(row, 'year')).filter(Boolean))].sort((a, b) => a - b);
+      const byYear = /\b(each year|every year|yearly|by year)\b/.test(q)
+        ? `\n${years.map(year => `${year}: ${number.format(sum(items.filter(row => +val(row, 'year') === year), metric))} ${quantity ? 'units' : 'sales'}`).join('\n')}`
+        : '';
+      return `Grand total${quantity ? ' order quantity' : ' sales'}: ${number.format(total)}${quantity ? ' units' : ''}.${byYear}`;
+    }
     if (/\b(more details?|elaborate|tell me more|break it down)\b/.test(q) && lastQuestion) {
       const followupAnswer = answerForLocations(lastQuestion, all);
       if (followupAnswer) return followupAnswer;
