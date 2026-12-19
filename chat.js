@@ -17,6 +17,7 @@
   let history = [];
   let greeted = false;
   let dataPromise;
+  let lastQuestion = '';
 
   function restoreHistory() {
     try {
@@ -24,6 +25,7 @@
       if (!Array.isArray(saved)) return;
       history = saved.filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.text === 'string');
       for (const item of history) renderMessage(item.text, item.role);
+      lastQuestion = [...history].reverse().find(item => item.role === 'user')?.text || '';
       greeted = history.length > 0;
     } catch { history = []; }
   }
@@ -96,6 +98,50 @@
       .sort((a, b) => b.sales - a.sales);
   };
 
+  function requestedLocations(question, all) {
+    const fields = ['district', 'division'];
+    const values = new Map();
+    for (const row of all) for (const field of fields) {
+      const name = String(val(row, field) || '').trim();
+      if (name) values.set(name.toLocaleLowerCase(), { name, field });
+    }
+    return [...values.values()].filter(({ name }) => {
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'iu').test(question);
+    });
+  }
+
+  function answerForLocations(question, all) {
+    const locations = requestedLocations(question, all);
+    if (!locations.length) return null;
+    const years = [...new Set(all.map(row => +val(row, 'year')).filter(Boolean))].sort((a, b) => a - b);
+    const requestedYear = question.match(/\b(20\d{2})\b/);
+    const detail = /\b(more details?|details?|breakdown|compare|comparison|each year|by year|yearly|trend)\b/i.test(question);
+    const quantity = /\b(quantity|quantities|units|volume)\b/i.test(question);
+    const metric = quantity ? 'qty' : 'sales';
+    const selectedYears = requestedYear ? years.filter(y => y === +requestedYear[1]) : years;
+    const rowsFor = location => {
+      const filter = activeData(all).filter(row => String(val(row, location.field)).toLocaleLowerCase() === location.name.toLocaleLowerCase());
+      return requestedYear ? filter.filter(row => +val(row, 'year') === +requestedYear[1]) : filter;
+    };
+    const formatLocation = location => {
+      const rows = rowsFor(location);
+      if (!rows.length) return `${location.name}: no matching data under the current dashboard filters.`;
+      if (detail || !requestedYear) {
+        const byYear = selectedYears.map(year => {
+          const yearly = rows.filter(row => +val(row, 'year') === year);
+          return yearly.length ? `${year}: ${quantity ? `${number.format(sum(yearly, 'qty'))} units` : `${money.format(sum(yearly, 'sales'))} sales, ${money.format(sum(yearly, 'profit'))} profit`}` : `${year}: no orders`;
+        });
+        const totals = quantity ? `${number.format(sum(rows, 'qty'))} units total` : `${money.format(sum(rows, 'sales'))} sales, ${money.format(sum(rows, 'profit'))} profit total`;
+        return `${location.name} — ${totals}\n${byYear.join('\n')}`;
+      }
+      return quantity
+        ? `${location.name}: ${number.format(sum(rows, 'qty'))} units in ${requestedYear[1]}.`
+        : `${location.name}: ${money.format(sum(rows, 'sales'))} sales and ${money.format(sum(rows, 'profit'))} profit in ${requestedYear[1]}.`;
+    };
+    return locations.map(formatLocation).join('\n\n');
+  }
+
   function activeData(all) {
     const year = $('#year-filter')?.value || 'all';
     const category = $('#category-filter')?.value || 'all';
@@ -119,6 +165,16 @@
     const items = activeData(all);
     if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
     const q = question.toLowerCase();
+    const locationAnswer = answerForLocations(question, all);
+    if (locationAnswer) return locationAnswer;
+    if (/\b(more details?|elaborate|tell me more|break it down)\b/.test(q) && lastQuestion) {
+      const followupAnswer = answerForLocations(lastQuestion, all);
+      if (followupAnswer) return followupAnswer;
+      return `Here is a more detailed breakdown of the previous question:\n${[...sortedGroups(items, 'year')].sort((a, b) => +a.name - +b.name).map(g => `${g.name}: ${money.format(g.sales)} sales · ${money.format(g.profit)} profit · ${number.format(g.qty)} units · ${number.format(orders(g.rows))} orders`).join('\n')}`;
+    }
+    if (/\b(more details?|elaborate|tell me more|break it down)\b/.test(q)) {
+      return `Here is a more detailed breakdown for the current dashboard filters:\n${[...sortedGroups(items, 'year')].sort((a, b) => +a.name - +b.name).map(g => `${g.name}: ${money.format(g.sales)} sales · ${money.format(g.profit)} profit · ${number.format(g.qty)} units · ${number.format(orders(g.rows))} orders`).join('\n')}`;
+    }
     const yearMatch = question.match(/\b(20\d{2})\b/);
     const year = yearMatch ? +yearMatch[1] : null;
     if (/\b(compare|comparison|yearly|each year|by year|trend)\b/.test(q) && !year) {
@@ -215,6 +271,7 @@
     const question = input.value.trim();
     if (!question) return;
     input.value = '';
+    lastQuestion = question;
     addMessage(question, 'user');
     try { addMessage(answer(question, await getData()), 'assistant'); }
     catch { addMessage('I couldn’t read the sales data. Please refresh the page or load a workbook in the dashboard.', 'assistant'); }
