@@ -422,9 +422,14 @@
     const candidate = keyInput.value.trim();
     if (!candidate) { $('#chat-api-status').textContent = 'Paste a key to connect.'; return; }
     if (!/^sk-/.test(candidate)) { $('#chat-api-status').textContent = 'That does not look like a DeepSeek API key. Check the key and try again.'; return; }
+    if (!aiEndpoint) {
+      keyInput.value = '';
+      $('#chat-api-status').textContent = 'DeepSeek setup is pending. Local sales answers are available.';
+      return;
+    }
     sessionApiKey = candidate;
     keyInput.value = '';
-    $('#chat-api-status').textContent = aiEndpoint ? 'Key ready for this tab. Chat questions and sales summaries will be sent to DeepSeek.' : 'Key held in this tab. The DeepSeek backend still needs to be deployed before it can connect.';
+    $('#chat-api-status').textContent = 'Key ready for this tab. Chat questions and sales summaries will be sent to DeepSeek.';
     $('#chat-api-forget').hidden = false;
   });
   $('#chat-api-forget')?.addEventListener('click', () => {

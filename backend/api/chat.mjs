@@ -15,7 +15,7 @@ function json(data, status, origin) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request) {
     const origin = request.headers.get('Origin') || '';
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
     if (origin !== ALLOWED_ORIGIN) return json({ error: 'Origin is not allowed.' }, 403, origin);
@@ -24,15 +24,10 @@ export default {
     const apiKey = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
     if (!apiKey.startsWith('sk-')) return json({ error: 'Enter your DeepSeek API key in the chatbot settings.' }, 401, origin);
 
-    const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-    if (env.CHAT_LIMITER) {
-      const allowed = await env.CHAT_LIMITER.limit({ key: ip });
-      if (!allowed.success) return json({ error: 'Too many questions. Please wait a minute and try again.' }, 429, origin);
-    }
-
     if (Number(request.headers.get('Content-Length') || 0) > 40000) return json({ error: 'The request is too large.' }, 413, origin);
     let body;
     try { body = await request.json(); } catch { return json({ error: 'Invalid JSON request.' }, 400, origin); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Invalid JSON request.' }, 400, origin);
     if (JSON.stringify(body).length > 40000) return json({ error: 'The request is too large.' }, 413, origin);
     if (typeof body.question !== 'string' || !body.question.trim() || body.question.length > 500) return json({ error: 'Enter a question of 500 characters or fewer.' }, 400, origin);
 
@@ -44,8 +39,10 @@ export default {
     try {
       const upstream = await fetch('https://api.deepseek.com/chat/completions', {
         method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(25000),
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ model: MODEL, messages: conversation, max_tokens: 900, stream: false })
+        body: JSON.stringify({ model: MODEL, messages: conversation, max_tokens: 900, stream: false, thinking: { type: 'disabled' } })
       });
       const result = await upstream.json().catch(() => ({}));
       if (!upstream.ok) return json({ error: 'DeepSeek could not answer right now. Check your API key, model access, and API balance.' }, 502, origin);

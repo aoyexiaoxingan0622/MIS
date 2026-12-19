@@ -31,4 +31,6 @@ The dashboard dataset is published in this public repository so the live system 
 
 ## Optional DeepSeek chatbot backend
 
-`deepseek-worker.js` is a Cloudflare Worker backend for the DeepSeek chat completions API, using the current `deepseek-flash` model. Deploy it with Wrangler, then set `window.MIS_AI_ENDPOINT` in `index.html` to the Worker URL. The Worker allows the GitHub Pages origin and has an approximate limit of 20 requests per minute per IP. In the chatbot, choose **Connect DeepSeek** and enter a DeepSeek API key. The key stays in JavaScript memory for that tab, is sent over HTTPS to the Worker for each request, and is not saved to local storage or the repository. Reloading clears it. Chat messages, recent conversation turns, and aggregate summaries for the active dashboard filters are sent to DeepSeek; raw order lines are not. API use follows the DeepSeek account's balance and pricing.
+Import the MIS repository into Vercel and select `backend` as the Root Directory with the **Other** framework preset. Set `window.MIS_AI_ENDPOINT` in `index.html` to the production HTTPS URL ending in `/api/chat`. The dashboard remains on GitHub Pages.
+
+In the chatbot, choose **Connect DeepSeek** and enter a DeepSeek API key. The tab holds the key in memory until reload. Each AI request sends the key over HTTPS to the backend, which forwards it to DeepSeek. AI requests include the question, recent chat turns, and aggregate dashboard summaries. API usage draws on the key owner's DeepSeek balance.
