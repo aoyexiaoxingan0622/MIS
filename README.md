@@ -29,8 +29,6 @@ Money is displayed in MYR. Profit is the source workbook's Profit field. Order q
 
 The dashboard dataset is published in this public repository so the live system can load it automatically. It contains 8,399 sales order lines from 2020–2023, including order IDs, dates, product/category details, customer segment, district/division, quantities, sales, discounts, profit, and shipping information. Do not use this public version if those records should remain confidential. Additional workbooks selected in the dashboard are processed in the browser and are not uploaded.
 
-## Optional DeepSeek chatbot backend
+## Optional DeepSeek connection
 
-Import the MIS repository into Vercel and select `backend` as the Root Directory with the **Other** framework preset. Set `window.MIS_AI_ENDPOINT` in `index.html` to the production HTTPS URL ending in `/api/chat`. The dashboard remains on GitHub Pages.
-
-In the chatbot, choose **Connect DeepSeek** and enter a DeepSeek API key. The tab holds the key in memory until reload. Each AI request sends the key over HTTPS to the backend, which forwards it to DeepSeek. AI requests include the question, recent chat turns, and aggregate dashboard summaries. API usage draws on the key owner's DeepSeek balance.
+In the chatbot, choose **Connect DeepSeek** and enter your own DeepSeek API key. The tab holds the key in memory until reload. The browser sends AI requests directly to DeepSeek over HTTPS. These requests include the question, recent chat turns, and aggregate dashboard summaries. API usage draws on the key owner's DeepSeek balance.

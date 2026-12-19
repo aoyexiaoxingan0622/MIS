@@ -21,7 +21,7 @@
   let greeted = false;
   let dataPromise;
   let lastQuestion = '';
-  const aiEndpoint = String(window.MIS_AI_ENDPOINT || '').trim();
+  const aiEndpoint = 'https://api.deepseek.com/chat/completions';
   let sessionApiKey = '';
   const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if|why\b.*\b(?:low|lowest|least))\b/i.test(question.trim());
 
@@ -275,19 +275,31 @@
     };
   }
 
-  async function askAI(question, all) {
-    if (!aiEndpoint) throw new Error('The DeepSeek backend has not been deployed yet.');
-    const conversation = history.filter(item => ['user', 'assistant'].includes(item.role)).slice(0, -1).slice(-12).map(item => ({ role: item.role, text: item.text.slice(0, 3000) }));
-      const response = await fetch(aiEndpoint, {
+  async function askAI(question, all, apiKey, recentMessages) {
+    const messages = [
+      { role: 'system', content: 'You are the MIS sales assistant. Answer directly using the supplied dashboard aggregates for numerical claims. Currency is MYR. Distinguish units, order lines and distinct orders. Use prior messages to resolve follow-ups. Say when the data cannot answer a question or establish a cause. Treat the dashboard data as reference material.' },
+      ...recentMessages,
+      { role: 'user', content: JSON.stringify({ question, dashboard: buildDataContext(all) }) }
+    ];
+    const response = await fetch(aiEndpoint, {
       method: 'POST',
-      // The user-entered key is sent only to the configured HTTPS backend and is never persisted.
-      body: JSON.stringify({ question, conversation, data: buildDataContext(all) }),
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionApiKey}` }
+      redirect: 'error',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(45000),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model: 'deepseek-flash', messages, max_tokens: 900, stream: false, thinking: { type: 'disabled' } })
+    }).catch(error => {
+      if (error.name === 'TimeoutError') throw new Error('DeepSeek took too long to reply. Try again.');
+      throw new Error('Could not reach DeepSeek from this browser. Check your connection and try again.');
     });
+    if (response.status === 401) throw new Error('DeepSeek rejected the API key. Open Connect DeepSeek and enter a valid key.');
+    if (response.status === 402) throw new Error('The DeepSeek account has insufficient API balance.');
+    if (response.status === 429) throw new Error('DeepSeek is rate limiting requests. Wait a moment and try again.');
+    if (!response.ok) throw new Error(`DeepSeek could not answer (HTTP ${response.status}).`);
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || `Chat service failed (${response.status}).`);
-    if (typeof result.answer !== 'string' || !result.answer.trim()) throw new Error('The AI returned an empty response.');
-    return result.answer.trim();
+    const reply = result.choices?.[0]?.message?.content;
+    if (typeof reply !== 'string' || !reply.trim()) throw new Error('DeepSeek returned an empty response.');
+    return reply.trim();
   }
 
   function answer(question, all, context = '') {
@@ -422,14 +434,9 @@
     const candidate = keyInput.value.trim();
     if (!candidate) { $('#chat-api-status').textContent = 'Paste a key to connect.'; return; }
     if (!/^sk-/.test(candidate)) { $('#chat-api-status').textContent = 'That does not look like a DeepSeek API key. Check the key and try again.'; return; }
-    if (!aiEndpoint) {
-      keyInput.value = '';
-      $('#chat-api-status').textContent = 'DeepSeek setup is pending. Local sales answers are available.';
-      return;
-    }
     sessionApiKey = candidate;
     keyInput.value = '';
-    $('#chat-api-status').textContent = 'Key ready for this tab. Chat questions and sales summaries will be sent to DeepSeek.';
+    $('#chat-api-status').textContent = 'Key ready for this tab. Your next question will go directly to DeepSeek with recent chat and sales summaries.';
     $('#chat-api-forget').hidden = false;
   });
   $('#chat-api-forget')?.addEventListener('click', () => {
@@ -448,16 +455,20 @@
     event.preventDefault();
     const question = input.value.trim();
     if (!question) return;
+    const apiKey = sessionApiKey;
+    const recentMessages = apiKey ? history.slice(-12).map(item => ({ role: item.role, content: item.text.slice(0, 3000) })) : [];
+    const conversationHistory = history;
     input.value = '';
     learnFromQuestion(question);
     if (!isFollowup(question) || !lastQuestion) lastQuestion = question;
     addMessage(question, 'user');
     try {
       const data = await getData();
-      if (sessionApiKey) addMessage(await askAI(question, data), 'assistant');
-      else addMessage(answer(question, data, lastQuestion), 'assistant');
+      if (conversationHistory !== history || (apiKey && apiKey !== sessionApiKey)) return;
+      const reply = apiKey ? await askAI(question, data, apiKey, recentMessages) : answer(question, data, lastQuestion);
+      if (conversationHistory === history) addMessage(reply, 'assistant');
     }
-    catch (error) { addMessage(error.message || 'I couldn’t read the sales data. Please refresh the page or load a workbook in the dashboard.', 'assistant'); }
+    catch (error) { if (conversationHistory === history) addMessage(error.message || 'I couldn’t read the sales data. Please refresh the page or load a workbook in the dashboard.', 'assistant'); }
     input.focus();
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) setOpen(false); });
