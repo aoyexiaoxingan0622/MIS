@@ -1,0 +1,139 @@
+(() => {
+  'use strict';
+  const $ = (selector) => document.querySelector(selector);
+  const panel = $('#chat-panel');
+  const launcher = $('#chat-launcher');
+  const messages = $('#chat-messages');
+  const form = $('#chat-form');
+  const input = $('#chat-input');
+  if (!panel || !launcher || !messages || !form || !input) return;
+
+  const money = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', maximumFractionDigits: 0 });
+  const number = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 0 });
+  let greeted = false;
+  let dataPromise;
+
+  async function getData() {
+    if (Array.isArray(window.MIS_SALES_DATA) && window.MIS_SALES_DATA.length) return window.MIS_SALES_DATA;
+    if (!dataPromise) dataPromise = fetch('sales-data.json').then(r => {
+      if (!r.ok) throw new Error('Sales data is not available yet.');
+      return r.json();
+    }).then(data => (window.MIS_SALES_DATA = data));
+    return dataPromise;
+  }
+
+  const val = (row, key, alt = '') => row[key] ?? row[alt] ?? '';
+  const sum = (items, key) => items.reduce((total, row) => total + (+val(row, key) || 0), 0);
+  const orders = items => new Set(items.map(r => val(r, 'order', 'Order ID')).filter(Boolean)).size;
+  const sortedGroups = (items, key) => {
+    const map = new Map();
+    for (const row of items) {
+      const name = String(val(row, key) || 'Unspecified');
+      if (!map.has(name)) map.set(name, []);
+      map.get(name).push(row);
+    }
+    return [...map].map(([name, group]) => ({ name, rows: group, sales: sum(group, 'sales'), profit: sum(group, 'profit'), qty: sum(group, 'qty') }))
+      .sort((a, b) => b.sales - a.sales);
+  };
+
+  function activeData(all) {
+    const year = $('#year-filter')?.value || 'all';
+    const category = $('#category-filter')?.value || 'all';
+    const division = $('#region-filter')?.value || 'all';
+    const quarter = $('#quarter-filter')?.value || 'all';
+    return all.filter(r => (year === 'all' || +val(r, 'year') === +year)
+      && (category === 'all' || val(r, 'category') === category)
+      && (division === 'all' || val(r, 'division') === division)
+      && (quarter === 'all' || val(r, 'quarter') === quarter));
+  }
+
+  function summary(items) {
+    if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
+    const sales = sum(items, 'sales');
+    const profit = sum(items, 'profit');
+    const categories = sortedGroups(items, 'category');
+    return `For the current dashboard filters: ${money.format(sales)} in sales, ${money.format(profit)} profit (${sales ? (profit / sales * 100).toFixed(1) : '0.0'}% margin), ${number.format(sum(items, 'qty'))} units, ${number.format(orders(items))} orders across ${number.format(items.length)} order lines.\nTop category by sales: ${categories[0]?.name || 'none'} (${money.format(categories[0]?.sales || 0)}).`;
+  }
+
+  function answer(question, all) {
+    const items = activeData(all);
+    if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
+    const q = question.toLowerCase();
+    const yearMatch = question.match(/\b(20\d{2})\b/);
+    const year = yearMatch ? +yearMatch[1] : null;
+    if (/\b(compare|comparison|yearly|each year|by year|trend)\b/.test(q) && !year) {
+      return [...sortedGroups(items, 'year')].sort((a, b) => +a.name - +b.name)
+        .map(g => `${g.name}: ${money.format(g.sales)} sales · ${money.format(g.profit)} profit · ${number.format(g.qty)} units · ${number.format(orders(g.rows))} orders`).join('\n');
+    }
+    if (year && /\b(20\d{2})\b/.test(q)) {
+      const yearRows = items.filter(r => +val(r, 'year') === year);
+      if (!yearRows.length) return `There are no ${year} rows under the current dashboard filters.`;
+      return `${year}: ${money.format(sum(yearRows, 'sales'))} sales, ${money.format(sum(yearRows, 'profit'))} profit, ${number.format(sum(yearRows, 'qty'))} units, ${number.format(orders(yearRows))} orders across ${number.format(yearRows.length)} order lines.`;
+    }
+    if (/\b(top|best|highest|most popular)\b/.test(q) && /\b(products?|items?)\b/.test(q)) {
+      return sortedGroups(items, 'product').slice(0, 5).map((g, i) => `${i + 1}. ${g.name} — ${money.format(g.sales)} sales, ${money.format(g.profit)} profit, ${number.format(g.qty)} units`).join('\n');
+    }
+    if (/\b(region|division|district|location)\b/.test(q)) {
+      const key = /district/.test(q) ? 'district' : 'division';
+      return sortedGroups(items, key).slice(0, 5).map((g, i) => `${i + 1}. ${g.name} — ${money.format(g.sales)} sales, ${money.format(g.profit)} profit`).join('\n');
+    }
+    if (/\b(segment|customer)\b/.test(q)) {
+      return sortedGroups(items, 'segment').map(g => `${g.name}: ${money.format(g.sales)} sales · ${number.format(orders(g.rows))} orders`).join('\n');
+    }
+    if (/\b(category|categories)\b/.test(q) && !/\b(top|best|highest)\b/.test(q)) {
+      return sortedGroups(items, 'category').map(g => `${g.name}: ${money.format(g.sales)} sales · ${money.format(g.profit)} profit · ${number.format(g.qty)} units (${items.length ? (g.sales / sum(items, 'sales') * 100).toFixed(1) : '0.0'}% of sales)`).join('\n');
+    }
+    if (/\b(top|best|highest|most popular)\b/.test(q)) {
+      const g = sortedGroups(items, 'category')[0];
+      return g ? `${g.name} is the top category by sales at ${money.format(g.sales)} (${sum(items, 'sales') ? (g.sales / sum(items, 'sales') * 100).toFixed(1) : '0.0'}% of the current view). Ask “top products” for product rankings.` : summary(items);
+    }
+    if (/\b(profit|margin|profitable)\b/.test(q)) {
+      const sales = sum(items, 'sales'), profit = sum(items, 'profit');
+      const leastProfitable = [...sortedGroups(items, 'category')].sort((a, b) => a.profit - b.profit)[0];
+      return `Current view profit is ${money.format(profit)} on ${money.format(sales)} sales (${sales ? (profit / sales * 100).toFixed(1) : '0.0'}% margin). Lowest category profit: ${leastProfitable?.name || 'none'} at ${money.format(leastProfitable?.profit || 0)}.`;
+    }
+    if (/\b(quantity|units|volume)\b/.test(q)) return `Current view has ${number.format(sum(items, 'qty'))} units across ${number.format(items.length)} order lines and ${number.format(orders(items))} orders.`;
+    return summary(items);
+  }
+
+  function addMessage(text, role) {
+    const bubble = document.createElement('div');
+    bubble.className = `chat-message ${role}`;
+    bubble.textContent = text;
+    messages.append(bubble);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function setOpen(open) {
+    panel.hidden = !open;
+    launcher.setAttribute('aria-expanded', String(open));
+    launcher.setAttribute('aria-label', open ? 'Close sales assistant' : 'Open sales assistant');
+    if (open) {
+      if (!greeted) {
+        addMessage('Hi! I can summarize the current dashboard, compare years, or rank categories, products, regions, and customer segments. Try asking “Summarize sales” or “Top products.”', 'assistant');
+        greeted = true;
+      }
+      input.focus();
+    }
+  }
+
+  launcher.addEventListener('click', () => setOpen(panel.hidden));
+  $('#chat-close')?.addEventListener('click', () => setOpen(false));
+  $('#chat-suggestions')?.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    input.value = button.textContent;
+    form.requestSubmit();
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (!question) return;
+    input.value = '';
+    addMessage(question, 'user');
+    try { addMessage(answer(question, await getData()), 'assistant'); }
+    catch { addMessage('I couldn’t read the sales data. Please refresh the page or load a workbook in the dashboard.', 'assistant'); }
+    input.focus();
+  });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) setOpen(false); });
+})();

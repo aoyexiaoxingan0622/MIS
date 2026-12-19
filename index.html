@@ -43,7 +43,18 @@
       <div id="notice" class="notice" role="status" aria-live="polite"></div>
     </main>
   </div>
+  <section class="chatbot" id="chatbot" aria-label="MIS sales assistant">
+    <div class="chat-panel" id="chat-panel" hidden>
+      <header class="chat-header"><div class="chat-avatar">MIS</div><div><strong>Sales assistant</strong><small>Ask about the data in this dashboard</small></div><button class="chat-close" id="chat-close" type="button" aria-label="Close chat">×</button></header>
+      <div class="chat-messages" id="chat-messages" aria-live="polite" aria-label="Chat messages"></div>
+      <div class="chat-suggestions" id="chat-suggestions"><button type="button">Summarize sales</button><button type="button">Top category</button><button type="button">Compare years</button></div>
+      <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Ask a sales question</label><input id="chat-input" type="text" maxlength="300" placeholder="Ask about sales, products…" autocomplete="off"><button type="submit" aria-label="Send message">↑</button></form>
+      <p class="chat-footnote">Answers use the data loaded in this browser.</p>
+    </div>
+    <button class="chat-launcher" id="chat-launcher" type="button" aria-label="Open sales assistant" aria-expanded="false"><span class="chat-launcher-icon" aria-hidden="true">✦</span><span class="chat-launcher-label">Ask MIS</span></button>
+  </section>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
   <script src="app.js"></script>
+  <script src="chat.js"></script>
 </body>
 </html>
