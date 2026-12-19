@@ -237,6 +237,26 @@
     return `**Category sales${locationLabel}**\n\n${categorySalesTable(ranked, totalSales)}\n\n${lowest.name} recorded ${moneyExact.format(lowest.sales)}.${comparison} The data shows the gap, but it cannot establish the cause.`;
   }
 
+  function answerWhyLocationLow(question, all) {
+    if (!/\bwhy\b/i.test(question) || !/\b(?:low|lower|lowest)\b/i.test(question) || !/\bsales\b/i.test(question) || /\b(?:categor(?:y|ies)|products?|segments?)\b/i.test(question)) return null;
+    const locations = requestedLocations(question, all);
+    if (locations.length !== 1) return null;
+    const [{ name, field }] = locations;
+    const year = question.match(/\b20\d{2}\b/)?.[0];
+    const items = activeData(all).filter(row => !year || String(val(row, 'year')) === year);
+    const rows = items.filter(row => String(val(row, field)).trim().toLowerCase() === name.toLowerCase());
+    if (!rows.length) return `No sales records match ${name}${year ? ` in ${year}` : ''} under the current dashboard filters.`;
+    const years = sortedGroups(rows, 'year').sort((a, b) => Number(a.name) - Number(b.name));
+    const totals = years.map(group => `${group.name} | ${moneyExact.format(group.sales)} | ${number.format(group.qty)}`);
+    const totalSales = sum(rows, 'sales');
+    totals.push(`**Total** | **${moneyExact.format(totalSales)}** | **${number.format(sum(rows, 'qty'))}**`);
+    const table = ['Year | Sales | Units', '--- | ---: | ---:', ...totals].join('\n');
+    const peers = sortedGroups(items, field);
+    const rank = 1 + peers.filter(group => group.sales > totalSales).length;
+    const comparison = peers.length > 1 ? `${name} ranks **${rank} of ${peers.length}** by sales among ${field}s in this view. ` : '';
+    return `**Sales in ${name}**\n\n${table}\n\n${comparison}The records show how sales compare, but they cannot establish the business cause.`;
+  }
+
   function activeData(all) {
     const year = $('#year-filter')?.value || 'all';
     const category = $('#category-filter')?.value || 'all';
@@ -319,7 +339,8 @@
   }
 
   function answer(question, all, context = '') {
-    const effectiveQuestion = context && isFollowup(question) ? `${context} ${question}` : question;
+    const hasNamedLocation = requestedLocations(question, all).length > 0;
+    const effectiveQuestion = context && !hasNamedLocation && isFollowup(question) ? `${context} ${question}` : question;
     const q = effectiveQuestion.toLowerCase();
     if (/\b(what is|what's|what’s|tell me|do you know)\s+(?:my\s+)?name\b|\bwho am i\b/.test(q)) {
       return memory.name ? `Your name is ${memory.name}.` : 'I don’t know your name yet. Tell me “My name is …” and I’ll remember it in this browser.';
@@ -327,7 +348,7 @@
     const items = activeData(all);
     if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
     const priorCategoryQuestion = [...history].slice(0, -1).reverse().find(item => item.role === 'user' && /\b(?:product )?categories?\b/i.test(item.text) && /\b(?:lowest|least|low)\b/i.test(item.text))?.text;
-    const whyLowAnswer = answerWhyCategoryLow(question, priorCategoryQuestion || context, all);
+    const whyLowAnswer = answerWhyLocationLow(question, all) || answerWhyCategoryLow(question, hasNamedLocation ? question : priorCategoryQuestion || context, all);
     if (whyLowAnswer) return whyLowAnswer;
     const hierarchyAnswer = answerDivisionDistrictBreakdown(effectiveQuestion, items);
     if (hierarchyAnswer) return hierarchyAnswer;
@@ -542,12 +563,14 @@
     const conversationHistory = history;
     input.value = '';
     learnFromQuestion(question);
-    if (!isFollowup(question) || !lastQuestion) lastQuestion = question;
     addMessage(question, 'user');
     try {
       const data = await getData();
       if (conversationHistory !== history || (apiKey && apiKey !== sessionApiKey)) return;
-      const reply = apiKey ? await askAI(question, data, apiKey, recentMessages) : answer(question, data, lastQuestion);
+      if (!isFollowup(question) || !lastQuestion || requestedLocations(question, data).length) lastQuestion = question;
+      const reply = apiKey
+        ? answerWhyLocationLow(question, data) ?? await askAI(question, data, apiKey, recentMessages)
+        : answer(question, data, lastQuestion);
       if (conversationHistory === history) addMessage(reply, 'assistant');
     }
     catch (error) { if (conversationHistory === history) addMessage(error.message || 'I couldn’t read the sales data. Please refresh the page or load a workbook in the dashboard.', 'assistant'); }
