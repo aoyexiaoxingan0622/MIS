@@ -21,7 +21,7 @@
   let greeted = false;
   let dataPromise;
   let lastQuestion = '';
-  const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if|why (?:is it |is that |is )?(?:the )?(?:lowest|low)|why so low)\b/i.test(question.trim());
+  const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if|why\b.*\b(?:low|lowest|least))\b/i.test(question.trim());
 
   function learnFromQuestion(question) {
     const match = question.match(/\b(?:my name is|call me|i am|i'm)\s+([A-Za-z][A-Za-z'’-]*(?:\s+[A-Za-z][A-Za-z'’-]*){0,4})/i);
@@ -259,7 +259,8 @@
     }
     const items = activeData(all);
     if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
-    const whyLowAnswer = answerWhyCategoryLow(question, context, all);
+    const priorCategoryQuestion = [...history].slice(0, -1).reverse().find(item => item.role === 'user' && /\b(?:product )?categories?\b/i.test(item.text) && /\b(?:lowest|least|low)\b/i.test(item.text))?.text;
+    const whyLowAnswer = answerWhyCategoryLow(question, priorCategoryQuestion || context, all);
     if (whyLowAnswer) return whyLowAnswer;
     const hierarchyAnswer = answerDivisionDistrictBreakdown(effectiveQuestion, items);
     if (hierarchyAnswer) return hierarchyAnswer;
