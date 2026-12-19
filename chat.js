@@ -21,7 +21,7 @@
   let greeted = false;
   let dataPromise;
   let lastQuestion = '';
-  const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if)\b/i.test(question.trim());
+  const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if|why (?:is it |is that |is )?(?:the )?(?:lowest|low)|why so low)\b/i.test(question.trim());
 
   function learnFromQuestion(question) {
     const match = question.match(/\b(?:my name is|call me|i am|i'm)\s+([A-Za-z][A-Za-z'’-]*(?:\s+[A-Za-z][A-Za-z'’-]*){0,4})/i);
@@ -214,6 +214,24 @@
     return `${ascending ? 'Lowest' : 'Highest'} category sales${label}: ${ranked[0].name} (${moneyExact.format(ranked[0].sales)}).\nAll categories, ranked by sales:\n${lines.join('\n')}`;
   }
 
+  function answerWhyCategoryLow(question, context, all) {
+    if (!/\bwhy\b/i.test(question) || !/\b(low|lowest|least)\b/i.test(question) || !/\b(category|categories)\b/i.test(context)) return null;
+    const locations = requestedLocations(context, all);
+    let items = activeData(all);
+    for (const location of locations) items = items.filter(row => String(val(row, location.field)).toLocaleLowerCase() === location.name.toLocaleLowerCase());
+    const ranked = sortedGroups(items, 'category').sort((a, b) => a.sales - b.sales);
+    if (!ranked.length) return 'I can’t explain the previous category comparison because there are no matching rows under the current filters.';
+    const lowest = ranked[0];
+    const totalSales = sum(items, 'sales');
+    const share = totalSales ? (lowest.sales / totalSales * 100).toFixed(1) : '0.0';
+    const next = ranked[1];
+    const comparison = next
+      ? ` The next-lowest category, ${next.name}, recorded ${moneyExact.format(next.sales)}—${moneyExact.format(next.sales - lowest.sales)} more.`
+      : '';
+    const locationLabel = locations.length ? ` in ${locations.map(location => location.name).join(' and ')}` : ' in the current filtered view';
+    return `${lowest.name} has the lowest recorded sales${locationLabel}: ${moneyExact.format(lowest.sales)} (${share}% of ${moneyExact.format(totalSales)} total sales). It has ${number.format(lowest.qty)} units across ${number.format(lowest.rows.length)} order lines.${comparison} The dataset shows the sales difference, but it does not include enough information to identify why sales were low.`;
+  }
+
   function activeData(all) {
     const year = $('#year-filter')?.value || 'all';
     const category = $('#category-filter')?.value || 'all';
@@ -241,6 +259,8 @@
     }
     const items = activeData(all);
     if (!items.length) return 'There are no matching rows. Clear one or more dashboard filters, or load a workbook.';
+    const whyLowAnswer = answerWhyCategoryLow(question, context, all);
+    if (whyLowAnswer) return whyLowAnswer;
     const hierarchyAnswer = answerDivisionDistrictBreakdown(effectiveQuestion, items);
     if (hierarchyAnswer) return hierarchyAnswer;
     const categoryAnswer = answerCategoryRanking(effectiveQuestion, all);
