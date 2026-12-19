@@ -5,7 +5,7 @@ function corsHeaders(origin) {
   return {
     'Access-Control-Allow-Origin': origin === ALLOWED_ORIGIN ? origin : 'null',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Vary': 'Origin'
   };
 }
@@ -20,7 +20,9 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
     if (origin !== ALLOWED_ORIGIN) return json({ error: 'Origin is not allowed.' }, 403, origin);
     if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405, origin);
-    if (!env.OPENAI_API_KEY) return json({ error: 'OpenAI is not configured on the server yet.' }, 503, origin);
+    const authorization = request.headers.get('Authorization') || '';
+    const apiKey = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+    if (!apiKey.startsWith('sk-')) return json({ error: 'Enter your OpenAI API key in the chatbot settings.' }, 401, origin);
 
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
     if (env.CHAT_LIMITER) {
@@ -31,6 +33,7 @@ export default {
     if (Number(request.headers.get('Content-Length') || 0) > 40000) return json({ error: 'The request is too large.' }, 413, origin);
     let body;
     try { body = await request.json(); } catch { return json({ error: 'Invalid JSON request.' }, 400, origin); }
+    if (JSON.stringify(body).length > 40000) return json({ error: 'The request is too large.' }, 413, origin);
     if (typeof body.question !== 'string' || !body.question.trim() || body.question.length > 500) return json({ error: 'Enter a question of 500 characters or fewer.' }, 400, origin);
 
     const conversation = Array.isArray(body.conversation) ? body.conversation.slice(-12).filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.text === 'string').map(item => ({ role: item.role, content: item.text.slice(0, 3000) })) : [];
@@ -40,7 +43,7 @@ export default {
     try {
       const upstream = await fetch('https://api.openai.com/v1/responses', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENAI_API_KEY}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({ model: MODEL, instructions, input: conversation, max_output_tokens: 900, store: false })
       });
       const result = await upstream.json().catch(() => ({}));

@@ -22,6 +22,7 @@
   let dataPromise;
   let lastQuestion = '';
   const aiEndpoint = String(window.MIS_AI_ENDPOINT || '').trim();
+  let sessionApiKey = '';
   const isFollowup = question => /\b(more details?|elaborate|tell me more|break it down|what about|and for|how about|show (?:me )?(?:that|it)|same for|by year|each year|what if|why\b.*\b(?:low|lowest|least))\b/i.test(question.trim());
 
   function learnFromQuestion(question) {
@@ -275,11 +276,13 @@
   }
 
   async function askAI(question, all) {
+    if (!aiEndpoint) throw new Error('The OpenAI backend has not been deployed yet.');
     const conversation = history.filter(item => ['user', 'assistant'].includes(item.role)).slice(0, -1).slice(-12).map(item => ({ role: item.role, text: item.text.slice(0, 3000) }));
       const response = await fetch(aiEndpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, conversation, data: buildDataContext(all) })
+      // The user-entered key is sent only to the configured HTTPS backend and is never persisted.
+      body: JSON.stringify({ question, conversation, data: buildDataContext(all) }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionApiKey}` }
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `Chat service failed (${response.status}).`);
@@ -410,6 +413,26 @@
   });
   $('#chat-history-clear')?.addEventListener('click', clearHistory);
   $('#chat-clear-visible')?.addEventListener('click', clearHistory);
+  const apiSettings = $('#chat-api-settings');
+  $('#chat-api-open')?.addEventListener('click', () => { apiSettings.hidden = !apiSettings.hidden; if (!apiSettings.hidden) $('#chat-api-key')?.focus(); });
+  $('#chat-api-close')?.addEventListener('click', () => { apiSettings.hidden = true; });
+  $('#chat-api-form')?.addEventListener('submit', event => {
+    event.preventDefault();
+    const keyInput = $('#chat-api-key');
+    const candidate = keyInput.value.trim();
+    if (!candidate) { $('#chat-api-status').textContent = 'Paste a key to connect.'; return; }
+    if (!/^sk-/.test(candidate)) { $('#chat-api-status').textContent = 'That does not look like an OpenAI API key. Check the key and try again.'; return; }
+    sessionApiKey = candidate;
+    keyInput.value = '';
+    $('#chat-api-status').textContent = aiEndpoint ? 'Key ready for this tab. Chat questions and sales summaries will be sent to OpenAI.' : 'Key held in this tab. The chatbot backend still needs to be deployed before it can connect.';
+    $('#chat-api-forget').hidden = false;
+  });
+  $('#chat-api-forget')?.addEventListener('click', () => {
+    sessionApiKey = '';
+    $('#chat-api-key').value = '';
+    $('#chat-api-status').textContent = 'Key forgotten. Local sales answers are available.';
+    $('#chat-api-forget').hidden = true;
+  });
   $('#chat-suggestions')?.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
@@ -426,9 +449,10 @@
     addMessage(question, 'user');
     try {
       const data = await getData();
-      addMessage(aiEndpoint ? await askAI(question, data) : answer(question, data, lastQuestion), 'assistant');
+      if (sessionApiKey) addMessage(await askAI(question, data), 'assistant');
+      else addMessage(answer(question, data, lastQuestion), 'assistant');
     }
-    catch { addMessage('I couldn’t read the sales data. Please refresh the page or load a workbook in the dashboard.', 'assistant'); }
+    catch (error) { addMessage(error.message || 'I couldn’t read the sales data. Please refresh the page or load a workbook in the dashboard.', 'assistant'); }
     input.focus();
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) setOpen(false); });
