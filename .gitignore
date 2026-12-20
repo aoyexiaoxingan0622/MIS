@@ -8,3 +8,10 @@
 serve.ps1
 build-dashboard.ps1
 sales-dashboard.template.html
+
+# Local PDF tools and installer files must never be published by GitHub Pages.
+local-ragflow/
+Docker Desktop Installer.exe
+local-ai/
+*.pdf
+*.env
