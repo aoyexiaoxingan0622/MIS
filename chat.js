@@ -333,6 +333,10 @@
       const row = rows[0];
       const ratio = (row.average_shipping_cost / row.other_products_average_shipping_cost).toFixed(2);
       reply = `Tables lost RM ${fmt(Math.abs(row.profit))}. Their average shipping cost was RM ${fmt(row.average_shipping_cost)} per order line, versus RM ${fmt(row.other_products_average_shipping_cost)} for other products—about ${ratio} times higher. ${fmt(row.delivery_truck_pct)}% of Tables order lines used Delivery Truck. These comparisons point to shipping as a likely contributor; the report does not prove a business cause.`;
+    } else if (evidence.title === 'Product explanation') {
+      const row = rows[0];
+      const ratio = (row.average_shipping_cost / row.other_products_average_shipping_cost).toFixed(2);
+      reply = `Measure | ${row.product_sub_category} | Other products\n--- | ---: | ---:\nSales | RM ${fmt(row.sales)} | —\nProfit | RM ${fmt(row.profit)} | —\nAverage shipping cost per line | RM ${fmt(row.average_shipping_cost)} | RM ${fmt(row.other_products_average_shipping_cost)}\nDelivery Truck share | ${fmt(row.delivery_truck_pct)}% | ${fmt(row.other_products_delivery_truck_pct)}%\n\nShipping cost is ${ratio} times the other-products average. The report compares these measured differences; it does not establish a business cause.`;
     } else {
       const keys = Object.keys(rows[0]);
       reply = [keys.join(' | '), keys.map(() => '---').join(' | '), ...rows.map(row => keys.map(key => cell(key, row[key])).join(' | '))].join('\n');
@@ -637,7 +641,7 @@
       if (conversationHistory !== history || (apiKey && apiKey !== sessionApiKey)) return;
       if (!isFollowup(question) || !lastQuestion || requestedLocations(question, data).length) lastQuestion = question;
       const evidence = await localEvidence(question);
-      const localReportAnswer = evidence && ['Why Tables lose money', 'Orders by quarter', 'Division profit', 'Sales by year, division and district'].includes(evidence.title);
+      const localReportAnswer = evidence && ['Why Tables lose money', 'Product explanation', 'Orders by quarter', 'Division profit', 'Sales by year, division and district'].includes(evidence.title);
       const reply = localReportAnswer ? evidenceAnswer(evidence)
         : apiKey ? answerWhyLocationLow(question, data) ?? await askAI(question, data, apiKey, recentMessages)
         : answer(question, data, lastQuestion);
