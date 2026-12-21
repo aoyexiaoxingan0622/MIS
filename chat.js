@@ -20,6 +20,7 @@
   let memory = {};
   let greeted = false;
   let dataPromise;
+  let publicEvidencePromise;
   let lastQuestion = '';
   const aiEndpoint = 'https://api.deepseek.com/chat/completions';
   const apiKeyStorageKey = 'mis-deepseek-api-key';
@@ -314,13 +315,65 @@
   }
 
   async function localEvidence(question) {
+    if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+      try {
+        const response = await fetch('/api/evidence', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question }), signal: AbortSignal.timeout(40000)
+        });
+        if (response.ok) return await response.json();
+      } catch { /* The published aggregate file is the fallback. */ }
+    }
     try {
-      const response = await fetch('/api/evidence', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }), signal: AbortSignal.timeout(40000)
+      publicEvidencePromise ||= fetch('public-evidence.json').then(response => {
+        if (!response.ok) throw new Error('Public sales evidence is unavailable.');
+        return response.json();
       });
-      return response.ok ? await response.json() : null;
-    } catch { return null; }
+      return publicEvidence(question, await publicEvidencePromise);
+    } catch { publicEvidencePromise = null; return null; }
+  }
+
+  function publicEvidence(question, facts) {
+    const q = question.toLowerCase();
+    const year = +(q.match(/\b202[0-3]\b/) || [0])[0];
+    const quarter = q.match(/\bq[1-4]\b/)?.[0]?.toUpperCase();
+    const reportName = facts.reportName;
+    const page = (number, section = '') => number ? [{ page: number, section }] : [];
+    const product = facts.subcategories.find(item => q.includes(item.name.toLowerCase()));
+    if (product && /\b(why|explain|reason|compare|loss|lose|shipping)\b/.test(q)) {
+      const otherLines = facts.overall.order_lines - product.order_lines;
+      const rows = [{
+        product_sub_category: product.name, sales: product.sales, profit: product.profit,
+        orders: product.orders, order_lines: product.order_lines,
+        average_shipping_cost: product.shipping_sum / product.order_lines,
+        other_products_average_shipping_cost: (facts.overall.shipping_sum - product.shipping_sum) / otherLines,
+        delivery_truck_pct: Math.round(1000 * product.truck_lines / product.order_lines) / 10,
+        other_products_delivery_truck_pct: Math.round(1000 * (facts.overall.truck_lines - product.truck_lines) / otherLines) / 10
+      }];
+      return { title: product.name === 'Tables' ? 'Why Tables lose money' : 'Product explanation', rows,
+        report: page(product.reportPage, `Product sub-category ${product.name}: how it compares with the rest`), reportName };
+    }
+    if (year && quarter && /\border/.test(q)) {
+      const row = facts.quarterYears.find(item => item.year === year && item.quarter === quarter);
+      return row ? { title: 'Orders by quarter', rows: [row], report: page(facts.quarterReportPages[`${year}-${quarter}`], `${quarter} ${year}: quarter summary`), reportName } : null;
+    }
+    if (/\bdivision/.test(q) && /\bprofit/.test(q)) {
+      let rows = facts.divisionYears.filter(item => !year || item.year === year)
+        .reduce((groups, item) => {
+          const row = groups.find(group => group.division === item.division);
+          if (row) row.profit += item.profit;
+          else groups.push({ division: item.division, profit: item.profit });
+          return groups;
+        }, []).sort((a, b) => b.profit - a.profit);
+      if (/\b(most|highest|top|best)\b/.test(q)) rows = rows.slice(0, 1);
+      return { title: 'Division profit', rows, report: page(year === 2023 ? 24 : facts.yearReportPages[String(year)]), reportName };
+    }
+    if (/\bdistrict/.test(q) && /\bdivision/.test(q) && /\bsales/.test(q)) {
+      const rows = facts.divisionDistrictYears.filter(item => !year || item.year === year);
+      return { title: 'Sales by year, division and district', rows,
+        report: year ? page(facts.yearReportPages[String(year)]) : Object.values(facts.yearReportPages).filter(Boolean).map(value => ({ page: value })), reportName };
+    }
+    return null;
   }
 
   function evidenceAnswer(evidence) {
@@ -341,7 +394,7 @@
       const keys = Object.keys(rows[0]);
       reply = [keys.join(' | '), keys.map(() => '---').join(' | '), ...rows.map(row => keys.map(key => cell(key, row[key])).join(' | '))].join('\n');
     }
-    if (evidence.report?.length) reply += `\n\nReport source: ${evidence.reportName}, page ${evidence.report[0].page}${evidence.title === 'Why Tables lose money' ? ', “Product sub-category Tables: how it compares with the rest”' : ''}.`;
+    if (evidence.report?.length) reply += `\n\nReport source: ${evidence.reportName}, ${evidence.report.length === 1 ? 'page' : 'pages'} ${evidence.report.map(item => item.page).join(', ')}${evidence.report[0].section ? `, “${evidence.report[0].section}”` : evidence.title === 'Why Tables lose money' ? ', “Product sub-category Tables: how it compares with the rest”' : ''}.`;
     return reply;
   }
 
