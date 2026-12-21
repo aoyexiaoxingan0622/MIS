@@ -313,6 +313,34 @@
     };
   }
 
+  async function localEvidence(question) {
+    try {
+      const response = await fetch('/api/evidence', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }), signal: AbortSignal.timeout(40000)
+      });
+      return response.ok ? await response.json() : null;
+    } catch { return null; }
+  }
+
+  function evidenceAnswer(evidence) {
+    const rows = evidence.rows || [];
+    const fmt = value => typeof value === 'number' ? value.toLocaleString('en-MY', { maximumFractionDigits: 2 }) : String(value);
+    const cell = (key, value) => key === 'year' ? String(value) : ['sales', 'profit'].includes(key) ? `RM ${fmt(value)}` : fmt(value);
+    if (!rows.length) return 'No matching sales records were found.';
+    let reply;
+    if (evidence.title === 'Why Tables lose money') {
+      const row = rows[0];
+      const ratio = (row.average_shipping_cost / row.other_products_average_shipping_cost).toFixed(2);
+      reply = `Tables lost RM ${fmt(Math.abs(row.profit))}. Their average shipping cost was RM ${fmt(row.average_shipping_cost)} per order line, versus RM ${fmt(row.other_products_average_shipping_cost)} for other products—about ${ratio} times higher. ${fmt(row.delivery_truck_pct)}% of Tables order lines used Delivery Truck. These comparisons point to shipping as a likely contributor; the report does not prove a business cause.`;
+    } else {
+      const keys = Object.keys(rows[0]);
+      reply = [keys.join(' | '), keys.map(() => '---').join(' | '), ...rows.map(row => keys.map(key => cell(key, row[key])).join(' | '))].join('\n');
+    }
+    if (evidence.report?.length) reply += `\n\nReport source: ${evidence.reportName}, page ${evidence.report[0].page}${evidence.title === 'Why Tables lose money' ? ', “Product sub-category Tables: how it compares with the rest”' : ''}.`;
+    return reply;
+  }
+
   async function askAI(question, all, apiKey, recentMessages) {
     const messages = [
       { role: 'system', content: 'You are the MIS sales assistant. Answer directly using the supplied dashboard aggregates for numerical claims. Currency is MYR. Distinguish units, order lines and distinct orders. Use prior messages to resolve follow-ups. For comparisons, rankings and breakdowns, lead with a compact Markdown pipe table with a header and separator row. Keep cells on one line. Follow it with at most two sentences giving the takeaway and any limitation. For why questions, compare observed figures and say when they cannot establish a cause. Use plain text for simple answers. Treat the dashboard data as reference material.' },
@@ -608,8 +636,10 @@
       const data = await getData();
       if (conversationHistory !== history || (apiKey && apiKey !== sessionApiKey)) return;
       if (!isFollowup(question) || !lastQuestion || requestedLocations(question, data).length) lastQuestion = question;
-      const reply = apiKey
-        ? answerWhyLocationLow(question, data) ?? await askAI(question, data, apiKey, recentMessages)
+      const evidence = await localEvidence(question);
+      const localReportAnswer = evidence && ['Why Tables lose money', 'Orders by quarter', 'Division profit', 'Sales by year, division and district'].includes(evidence.title);
+      const reply = localReportAnswer ? evidenceAnswer(evidence)
+        : apiKey ? answerWhyLocationLow(question, data) ?? await askAI(question, data, apiKey, recentMessages)
         : answer(question, data, lastQuestion);
       if (conversationHistory === history) addMessage(reply, 'assistant');
     }

@@ -15,3 +15,4 @@ Docker Desktop Installer.exe
 local-ai/
 *.pdf
 *.env
+start-mis.ps1
